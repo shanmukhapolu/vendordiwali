@@ -4,16 +4,15 @@ import Link from 'next/link'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { collection, getDocs } from 'firebase/firestore'
-import { getFunctions, httpsCallable } from 'firebase/functions'
 import { Copy, Plus, Search, Store, X } from 'lucide-react'
 import { AdminShell } from '@/components/admin-shell'
 import { db } from '@/lib/firebase'
+import { createVendorInvitation, regenerateVendorInvitation, revokeVendorInvitation } from '@/lib/portal-data'
 import './vendors.css'
 
 type Vendor = { id: string; businessName?: string; contactName?: string; contactEmail?: string; vendorType?: string; status?: string; invitationId?: string; createdAt?: { toDate?: () => Date }; registeredAt?: { toDate?: () => Date } }
 type InviteResult = { vendorId: string; url: string; expiresAt: string }
 type SortKey = 'businessName' | 'contactName' | 'contactEmail' | 'vendorType' | 'status' | 'createdAt'
-const functions = getFunctions(undefined, 'us-central1')
 const pageSize = 15
 const fetchVendors = async () => {
   const snapshot = await getDocs(collection(db, 'vendors'))
@@ -44,7 +43,7 @@ export default function VendorsPage() {
   const [emailError, setEmailError] = useState('')
   const [notice, setNotice] = useState('')
   const [newVendor, setNewVendor] = useState({ businessName: '', contactName: '', email: '', phone: '', vendorType: 'food', committeeNotes: '' })
-  useEffect(() => { if (new URLSearchParams(window.location.search).get('add') === '1') setShowForm(true) }, [])
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('invite') === '1') setShowForm(true) }, [])
   const filtered = useMemo(() => items.filter(vendor => {
     const haystack = `${vendor.businessName || ''} ${vendor.contactName || ''} ${vendor.contactEmail || ''}`.toLowerCase()
     return haystack.includes(queryText.trim().toLowerCase())
@@ -66,12 +65,12 @@ export default function VendorsPage() {
     setError('')
     setNotice('')
     try {
-      const result = await httpsCallable<typeof newVendor, InviteResult>(functions, 'createInvitation')(newVendor)
-      setLink(result.data.url)
-      setLinkVendorId(result.data.vendorId)
+      const result = await createVendorInvitation(newVendor)
+      setLink(result.url)
+      setLinkVendorId(result.vendorId)
       setEmailSent(false)
       setEmailError('')
-      setNotice(`Invitation created. It expires ${new Date(result.data.expiresAt).toLocaleDateString()}. You can send it now or copy the link.`)
+      setNotice(`Invitation created. It expires ${new Date(result.expiresAt).toLocaleDateString()}. You can send it now or copy the link.`)
       await mutate()
       setNewVendor({ businessName: '', contactName: '', email: '', phone: '', vendorType: 'food', committeeNotes: '' })
     } catch (cause) {
@@ -87,12 +86,12 @@ export default function VendorsPage() {
     setError('')
     setNotice('')
     try {
-      const result = await httpsCallable<{ vendorId: string }, { url: string; expiresAt: string }>(functions, 'regenerateInvitation')({ vendorId })
-      setLink(result.data.url)
+      const result = await regenerateVendorInvitation(vendorId)
+      setLink(result.url)
       setLinkVendorId(vendorId)
       setEmailSent(false)
       setEmailError('')
-      setNotice(`Replacement link ready. It expires ${new Date(result.data.expiresAt).toLocaleDateString()}.`)
+      setNotice(`Replacement link ready. It expires ${new Date(result.expiresAt).toLocaleDateString()}.`)
       setShowForm(true)
       await mutate()
     } catch (cause) {
@@ -108,7 +107,7 @@ export default function VendorsPage() {
     setError('')
     setNotice('')
     try {
-      await httpsCallable<{ invitationId: string }, unknown>(functions, 'revokeInvitation')({ invitationId })
+      await revokeVendorInvitation(invitationId)
       setNotice('The invitation was revoked.')
       await mutate()
     } catch (cause) {
@@ -118,22 +117,7 @@ export default function VendorsPage() {
     }
   }
 
-  async function sendInvitationEmail(resend = false) {
-    if (!link || !linkVendorId) return
-    const token = new URL(link).pathname.split('/').pop()
-    if (!token) { setEmailError('The invitation link is invalid.'); return }
-    setEmailBusy(true)
-    setEmailError('')
-    try {
-      await httpsCallable(functions, 'sendInvitationEmail')({ vendorId: linkVendorId, token, resend })
-      setEmailSent(true)
-      setNotice('Invitation email sent to the vendor.')
-    } catch (cause) {
-      setEmailError(cause instanceof Error ? cause.message : 'Unable to send the invitation email. Check the email integration settings.')
-    } finally {
-      setEmailBusy(false)
-    }
-  }
+
 
   function exportCsv() {
     const headers = ['Business name', 'Contact person', 'Email', 'Category', 'Status', 'Invited date', 'Registered date']
@@ -152,7 +136,7 @@ export default function VendorsPage() {
     else { setSortKey(key); setAscending(true) }
   }
 
-  const action = <button className="button-primary admin-action" type="button" onClick={() => { setLink(''); setShowForm(true) }}><Plus size={15} /> Add vendor</button>
+  const action = <button className="button-primary admin-action" type="button" onClick={() => { setLink(''); setShowForm(true) }}><Plus size={15} /> Invite a vendor</button>
   return <AdminShell title="Vendors" subtitle="One directory for invitations and completed registrations." action={action}>
     <div className="directory-toolbar"><div className="search-box"><Search size={16} /><input aria-label="Search vendors" placeholder="Search business, contact, or email" value={queryText} onChange={event => { setQueryText(event.target.value); setPage(1) }} /></div>
       <div className="directory-filter-row"><div className="filter-tabs" role="group" aria-label="Filter by registration status">{[['all', 'All'], ['invited', 'Invited'], ['registered', 'Registered']].map(([key, label]) => <button key={key} type="button" className={statusFilter === key ? 'selected' : ''} onClick={() => { setStatusFilter(key); setPage(1) }}>{label}</button>)}</div>
@@ -168,9 +152,9 @@ export default function VendorsPage() {
       {!isLoading && filtered.length === 0 && <div className="admin-empty"><div className="empty-mark"><Store size={19} /></div><h3>{queryText || statusFilter !== 'all' || typeFilter !== 'all' ? 'No matches' : 'No vendor records'}</h3><p>{queryText || statusFilter !== 'all' || typeFilter !== 'all' ? 'Try a different search or filter.' : 'Create a vendor invitation to get started.'}</p></div>}
       {!isLoading && filtered.length > 0 && <div className="directory-pagination"><span>Page {visiblePage} of {pageCount}</span><div><button type="button" className="button-secondary" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Previous</button><button type="button" className="button-secondary" disabled={page >= pageCount} onClick={() => setPage(value => Math.min(pageCount, value + 1))}>Next</button></div></div>}
     </section>
-    <p className="directory-note">Invitation tokens are stored as hashes and cannot be recovered. If a private link is lost, generate a replacement; the previous link will be revoked.</p>
+    <p className="directory-note">Invitation links are private, expire automatically, and can be used once. If a link is lost, generate a replacement; the previous link will be revoked.</p>
     {showForm && <div className="modal-backdrop" role="presentation"><section className="vendor-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-modal-title"><div className="modal-heading"><div><div className="eyebrow">COMMITTEE WORKSPACE</div><h2 id="vendor-modal-title">{link ? 'Invitation link ready' : 'Add a vendor'}</h2></div><button className="icon-button" type="button" aria-label="Close dialog" onClick={() => { setShowForm(false); setLink('') }}><X size={17} /></button></div>
-      {link ? <div className="invite-success"><p>{notice || 'Share this private registration link with the invited vendor.'}</p><div className="invite-url">{link}</div><button className="button-primary" type="button" onClick={async () => { try { await navigator.clipboard.writeText(link); setNotice('Registration link copied.') } catch { setError('Clipboard access was denied. Select and copy the link manually.') } }}><Copy size={14} /> Copy registration link</button>{emailError && <div className="form-alert" role="alert">{emailError}</div>}<button className="button-secondary" type="button" disabled={emailBusy} onClick={() => sendInvitationEmail(emailSent)}>{emailBusy ? 'Sending email…' : emailSent ? 'Resend invitation email' : 'Send invitation email'}</button><p>For automated delivery, configure the Apps Script endpoint and secrets in Settings.</p></div> : <form className="vendor-form" onSubmit={create}>
+      {link ? <div className="invite-success"><p>{notice || 'Share this private registration link with the invited vendor.'}</p><div className="invite-url">{link}</div><button className="button-primary" type="button" onClick={async () => { try { await navigator.clipboard.writeText(link); setNotice('Registration link copied.') } catch { setError('Clipboard access was denied. Select and copy the link manually.') } }}><Copy size={14} /> Copy registration link</button><p>Copy this private link and send it to the invited vendor using your committee email account.</p></div> : <form className="vendor-form" onSubmit={create}>
         <div className="form-field"><label htmlFor="invite-business">Business name *</label><input id="invite-business" required maxLength={120} value={newVendor.businessName} onChange={event => setNewVendor({ ...newVendor, businessName: event.target.value })} /></div>
         <div className="form-field"><label htmlFor="invite-contact">Contact person *</label><input id="invite-contact" required maxLength={100} value={newVendor.contactName} onChange={event => setNewVendor({ ...newVendor, contactName: event.target.value })} /></div>
         <div className="form-field"><label htmlFor="invite-email">Contact email *</label><input id="invite-email" type="email" required maxLength={254} value={newVendor.email} onChange={event => setNewVendor({ ...newVendor, email: event.target.value })} /></div>

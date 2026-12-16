@@ -66,7 +66,7 @@ export default function AdminPage() {
     URL.revokeObjectURL(url)
   }
 
-  const action = <Link href="/admin/vendors?add=1" className="button-primary admin-action"><Plus size={14} /> Add vendor</Link>
+  const action = <Link href="/admin/vendors?invite=1" className="button-primary admin-action"><Plus size={14} /> Invite a vendor</Link>
   return <AdminShell title="Dashboard" subtitle="Live registration counts and recent committee activity." action={action}>
     <div className="admin-stat-grid">
       <Stat icon={Store} label="Total vendors" value={isLoading ? '—' : String(vendors.length)} />
@@ -97,7 +97,7 @@ export default function AdminPage() {
         {isLoading ? <div className="admin-empty">Loading activity…</div> : !data?.activity.length ? <div className="admin-empty"><p>Activity will appear here when a vendor or committee action is recorded.</p></div> : <div className="dashboard-activity">{data.activity.map(event => <div className="dashboard-activity-row" key={event.id}><span><b>{String(event.type || 'Activity').replaceAll('_', ' ')}</b><small>{event.createdAt?.toDate?.().toLocaleString() || 'Date unavailable'}</small></span>{event.vendorId ? <Link href={`/admin/vendors/${event.vendorId}`}>View vendor</Link> : event.applicationId ? <Link href="/admin/approvals">View application</Link> : null}</div>)}</div>}
       </section>
       <section className="admin-panel dashboard-shortcuts"><div className="panel-heading"><div><h2>Committee shortcuts</h2><p>Open the next task</p></div></div><div className="quick-actions">
-        <Link href="/admin/vendors?add=1"><span><b>Add vendor</b><small>Create a private registration invitation</small></span><ArrowRight size={15} /></Link>
+        <Link href="/admin/vendors?invite=1"><span><b>Invite a vendor</b><small>Create a private registration invitation</small></span><ArrowRight size={15} /></Link>
         <Link href="/admin/approvals"><span><b>Review applications</b><small>{pending} awaiting committee review</small></span><Users size={15} /></Link>
         <Link href="/admin/vendors"><span><b>View all vendors</b><small>Search, filter, sort, and export records</small></span><ArrowRight size={15} /></Link>
         <Link href="/admin/settings"><span><b>Configure event</b><small>Update public details and registration rules</small></span><ArrowRight size={15} /></Link>

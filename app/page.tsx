@@ -1,5 +1,5 @@
-import { LandingPage } from '@/components/landing-page'
+import { InterestForm } from '@/components/interest-form'
 
 export default function HomePage() {
-  return <LandingPage />
+  return <InterestForm />
 }

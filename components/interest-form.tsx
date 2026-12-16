@@ -2,13 +2,11 @@
 
 import Link from 'next/link'
 import { FormEvent, useEffect, useRef, useState } from 'react'
-import { doc, getDoc } from 'firebase/firestore'
-import { getFunctions, httpsCallable } from 'firebase/functions'
+import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
 import useSWR from 'swr'
 import { db } from '@/lib/firebase'
 
 type PublicSettings = { committeeEmail?: string; interestEnabled?: boolean; foodEnabled?: boolean; productEnabled?: boolean; opensAt?: number; closesAt?: number }
-const functions = getFunctions(undefined, 'us-central1')
 const fetchIntakeSettings = async () => {
   const [publicSnapshot, registrationSnapshot] = await Promise.all([
     getDoc(doc(db, 'settings', 'public')),
@@ -57,8 +55,7 @@ export function InterestForm() {
     setError('')
     try {
       if (!submissionId.current) submissionId.current = crypto.randomUUID()
-      await httpsCallable(functions, 'submitInterest')({
-        requestId: submissionId.current,
+      await setDoc(doc(db, 'applications', submissionId.current), {
         businessName: String(values.businessName).trim(),
         contactName: String(values.contactName).trim(),
         email: String(values.email).trim().toLowerCase(),
@@ -68,6 +65,7 @@ export function InterestForm() {
         description: String(values.description).trim(),
         offerings: String(values.offerings).trim(),
         comments: String(values.comments).trim(),
+        status: 'pending', createdAt: serverTimestamp(),
       })
       setSent(true)
       window.scrollTo({ top: 0, behavior: 'smooth' })
@@ -83,7 +81,7 @@ export function InterestForm() {
     <div className="interest-top"><Link href="/" className="brand-lockup"><span className="brand-name">Carmel <b>Diwali</b></span></Link><Link href="/admin" className="back-home">Committee Sign In</Link></div>
     <section className="interest-card">
       {sent ? <div className="form-success"><div className="eyebrow">APPLICATION RECEIVED</div><h1>Thank You for Your Interest</h1><p className="interest-lead">Your interest has been sent to the Carmel Diwali committee for review. This isn’t a registration invitation; the committee will follow up with you directly.</p></div> : !acceptingApplications ? <div className="form-success"><div className="eyebrow">VENDOR INTEREST</div><h1>Applications Are Not Open</h1><p className="interest-lead">The committee is not accepting vendor interest applications right now. Please check back later or contact the committee{intakeSettings?.public.committeeEmail ? <> at <a href={`mailto:${intakeSettings.public.committeeEmail}`}>{intakeSettings.public.committeeEmail}</a></> : ''}.</p></div> : <>
-        <div className="eyebrow"><span className="eyebrow-dot"/> VENDOR APPLICATIONS</div><h1>Vendor Interest</h1><p className="interest-lead">Tell the committee about your food or product business. This form is an introduction, not a registration or invitation.</p>{settingsError && <div className="form-alert" role="alert">Could not load current committee availability. Default categories are shown; the trusted server still validates every submission.</div>}
+        <div className="eyebrow"><span className="eyebrow-dot"/> VENDOR APPLICATIONS</div><h1>Vendor interest</h1><p className="interest-lead">Tell the committee about your food or product business. This form is an introduction, not a registration or invitation.</p>{settingsError && <div className="form-alert" role="alert">Could not load current committee availability. Default categories are shown; availability settings could not be loaded. Please try again later.</div>}
         <form className="interest-form" onSubmit={submit}>
           <div className="form-field"><label htmlFor="businessName">Business name *</label><input id="businessName" name="businessName" required maxLength={120} autoComplete="organization" /></div>
           <div className="form-field"><label htmlFor="contactName">Contact person *</label><input id="contactName" name="contactName" required maxLength={100} autoComplete="name" /></div>
@@ -95,7 +93,7 @@ export function InterestForm() {
           <div className="form-field full"><label htmlFor="offerings">{vendorType === 'food' ? 'What food and beverages would you offer? *' : vendorType === 'product' ? 'What products would you offer? *' : 'What would you like to offer at the festival? *'}</label><textarea id="offerings" name="offerings" required minLength={5} maxLength={1500} placeholder={vendorType === 'food' ? 'Share an early idea of your menu and beverages.' : vendorType === 'product' ? 'Describe the products you make or sell.' : 'Choose a category, then describe your expected offerings.'}/></div>
           <div className="form-field full"><label htmlFor="comments">Anything else the committee should know?</label><textarea id="comments" name="comments" maxLength={1000}/></div>
           {error && <div className="form-alert" role="alert">{error}</div>}
-          <div className="interest-submit"><button className="button-primary" type="submit" disabled={busy || checkingAvailability || !acceptingApplications}>{busy ? 'Sending…' : checkingAvailability ? 'Checking availability…' : 'Send application'}</button><small>The committee will review your application and follow up by email.</small></div>
+          <div className="interest-submit"><button className="button-primary" type="submit" disabled={busy || checkingAvailability || !acceptingApplications}>{busy ? 'Sending…' : checkingAvailability ? 'Checking availability…' : 'Submit interest'}</button><small>The committee will review your application and follow up by email.</small></div>
         </form>
       </>}
     </section>

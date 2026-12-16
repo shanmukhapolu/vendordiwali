@@ -1,62 +1,130 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    function committeeProfilePath(uid) {
-      return /databases/$(database)/documents/committeeUsers/$(uid);
+    function signedIn() { return request.auth != null; }
+    function profilePath(uid) { return /databases/$(database)/documents/committeeUsers/$(uid); }
+    function isAdmin() {
+      return signedIn()
+        && exists(profilePath(request.auth.uid))
+        && get(profilePath(request.auth.uid)).data.admin == 'enabled';
     }
-
-    function isCommittee() {
-      return request.auth != null && (
-        (exists(committeeProfilePath(request.auth.uid))
-          && get(committeeProfilePath(request.auth.uid)).data.role == 'admin'
-          && get(committeeProfilePath(request.auth.uid)).data.disabled == false)
-        || (!exists(committeeProfilePath(request.auth.uid)) && request.auth.token.admin == true)
-      );
+    function invitationPath(tokenHash) {
+      return /databases/$(database)/documents/invitations/$(tokenHash);
+    }
+    function activeInvitation(tokenHash, vendorId) {
+      return exists(invitationPath(tokenHash))
+        && get(invitationPath(tokenHash)).data.vendorId == vendorId
+        && get(invitationPath(tokenHash)).data.status == 'active'
+        && get(invitationPath(tokenHash)).data.expiresAt > request.time;
+    }
+    function validRegistration(vendorId) {
+      return resource.data.status == 'invited'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','registrationData','registeredAt','updatedAt','contractId','paymentData'])
+        && activeInvitation(resource.data.invitationId, vendorId)
+        && request.resource.data.invitationId == resource.data.invitationId
+        && request.resource.data.status == 'registered'
+        && request.resource.data.contractId == vendorId
+        && request.resource.data.registrationData is map
+        && request.resource.data.registrationData.businessName == resource.data.businessName
+        && request.resource.data.registrationData.contactName == resource.data.contactName
+        && request.resource.data.registrationData.contactEmail == get(invitationPath(resource.data.invitationId)).data.recipientEmail
+        && request.resource.data.registrationData.vendorType == resource.data.vendorType
+        && request.resource.data.registrationData.businessAddress is string
+        && request.resource.data.registrationData.businessAddress.size() > 0
+        && request.resource.data.registrationData.description is string
+        && request.resource.data.registrationData.description.size() >= 10
+        && request.resource.data.registrationData.keys().hasOnly([
+          'businessName','contactName','contactEmail','vendorType','businessAddress','phone','website',
+          'socialLinks','description','operations','menuItems','menu','beverages','dietary',
+          'foodPreparation','equipment','electricity','water','products','categories','merchandise','displayRequirements'
+        ])
+        && request.resource.data.paymentData.acknowledged == true
+        && request.resource.data.registeredAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && getAfter(/databases/$(database)/documents/contracts/$(vendorId)).data.vendorId == vendorId
+        && request.resource.data.paymentData.acknowledgedAt == request.time
+        && (resource.data.vendorType != 'food' || (request.resource.data.registrationData.menuItems is list && request.resource.data.registrationData.menuItems.size() > 0))
+        && (resource.data.vendorType != 'product' || (request.resource.data.registrationData.products is string && request.resource.data.registrationData.products.size() >= 5));
     }
 
     match /committeeUsers/{userId} {
-      allow get: if request.auth != null && (request.auth.uid == userId || isCommittee());
-      allow list: if isCommittee();
-      allow create: if request.auth != null
+      allow get: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if signedIn()
         && request.auth.uid == userId
-        && request.resource.data.keys().hasOnly(['uid', 'email', 'role', 'disabled', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['uid','email','admin','createdAt'])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.email == request.auth.token.email
-        && request.resource.data.role == 'admin'
-        && request.resource.data.disabled == true
+        && request.resource.data.admin == 'disabled'
         && request.resource.data.createdAt == request.time;
-      allow update: if isCommittee()
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'disabled', 'updatedAt'])
-        && request.resource.data.role == 'admin'
-        && request.resource.data.disabled is bool;
+      allow update: if isAdmin()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['admin','updatedAt'])
+        && request.resource.data.admin in ['enabled','disabled'];
       allow delete: if false;
     }
 
     match /applications/{applicationId} {
-      allow read, update, delete: if isCommittee();
+      allow create: if request.resource.data.keys().hasOnly([
+          'businessName','contactName','email','phone','website','vendorType','description','offerings','comments','status','createdAt'
+        ])
+        && request.resource.data.businessName is string && request.resource.data.businessName.size() > 0
+        && request.resource.data.contactName is string && request.resource.data.contactName.size() > 0
+        && request.resource.data.email is string && request.resource.data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && request.resource.data.vendorType in ['food','product']
+        && request.resource.data.description is string && request.resource.data.description.size() >= 15
+        && request.resource.data.offerings is string && request.resource.data.offerings.size() >= 5
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/settings/registration).data.interestEnabled == true
+        && (request.resource.data.vendorType != 'food' || get(/databases/$(database)/documents/settings/registration).data.foodEnabled == true)
+        && (request.resource.data.vendorType != 'product' || get(/databases/$(database)/documents/settings/registration).data.productEnabled == true);
+      allow read, update, delete: if isAdmin();
     }
 
     match /vendors/{vendorId} {
-      allow read, write: if isCommittee();
+      allow get: if isAdmin() || activeInvitation(resource.data.invitationId, vendorId);
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin() || validRegistration(vendorId);
     }
 
     match /invitations/{invitationId} {
-      allow read, write: if isCommittee();
+      allow get: if isAdmin() || (resource.data.status == 'active' && resource.data.expiresAt > request.time);
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        resource.data.status == 'active'
+        && request.resource.data.status == 'used'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','usedAt'])
+        && request.resource.data.usedAt == request.time
+        && getAfter(/databases/$(database)/documents/vendors/$(resource.data.vendorId)).data.status == 'registered'
+      );
     }
 
     match /settings/{settingId} {
-      allow read: if isCommittee() || settingId in ['public', 'registration'];
-      allow write: if isCommittee();
+      allow read: if isAdmin() || settingId in ['public','registration','contracts'];
+      allow write: if isAdmin();
     }
 
     match /contracts/{contractId} {
-      allow read: if isCommittee();
-      allow write: if false;
+      allow get, list: if isAdmin();
+      allow create: if activeInvitation(get(/databases/$(database)/documents/vendors/$(contractId)).data.invitationId, contractId)
+        && request.resource.data.vendorId == contractId
+        && request.resource.data.signatureDataUrl is string
+        && request.resource.data.signatureDataUrl.size() <= 220000
+        && request.resource.data.readToEnd == true
+        && request.resource.data.readAcknowledged == true
+        && request.resource.data.finalConsent == true
+        && request.resource.data.printedName is string
+        && request.resource.data.printedName.size() > 0
+        && request.resource.data.signatureTimestamp == request.time
+        && request.resource.data.contractVersion == get(/databases/$(database)/documents/settings/contracts).data.version
+        && request.resource.data.contractTextSnapshot == get(/databases/$(database)/documents/settings/contracts).data.text
+        && request.resource.data.provisions is list
+        && request.resource.data.provisions.size() == get(/databases/$(database)/documents/settings/contracts).data.get('provisions', []).size();
+      allow update, delete: if false;
     }
 
     match /activityLogs/{logId} {
-      allow read: if isCommittee();
-      allow write: if false;
+      allow read, write: if isAdmin();
     }
 
     match /{document=**} {

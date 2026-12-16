@@ -2,14 +2,14 @@
 
 import { FormEvent, ReactNode, useEffect, useState } from 'react'
 import useSWR from 'swr'
-import { doc, getDoc } from 'firebase/firestore'
-import { getFunctions, httpsCallable } from 'firebase/functions'
+import { collection, doc, getDoc, getDocs } from 'firebase/firestore'
 import { AdminShell } from '@/components/admin-shell'
 import { db } from '@/lib/firebase'
+import { savePortalSettings, setCommitteeAccess } from '@/lib/portal-data'
 import './settings.css'
 
 type Provision = { id: string; text: string }
-type AdminUser = { uid: string; email: string; role: string; disabled: boolean; firebaseDisabled: boolean }
+type AdminUser = { uid: string; email: string; admin: string }
 type SettingsBundle = {
   public: Record<string, unknown>
   invitations: Record<string, unknown>
@@ -38,7 +38,6 @@ type SettingsDraft = {
   provisions: Provision[]
 }
 
-const functions = getFunctions(undefined, 'us-central1')
 const readSetting = async (id: string) => {
   const snapshot = await getDoc(doc(db, 'settings', id))
   return snapshot.exists() ? snapshot.data() : {}
@@ -49,9 +48,9 @@ const fetchSettings = async (): Promise<SettingsBundle> => {
   ])
   return { public: publicSettings, invitations, registration, contracts }
 }
-const fetchCommitteeUsers = async () => {
-  const result = await httpsCallable<undefined, { users: AdminUser[] }>(functions, 'listCommitteeUsers')()
-  return result.data.users
+const fetchCommitteeUsers = async (): Promise<AdminUser[]> => {
+  const snapshot = await getDocs(collection(db, 'committeeUsers'))
+  return snapshot.docs.map(item => ({ uid: item.id, email: String(item.data().email || ''), admin: String(item.data().admin || 'disabled') }))
 }
 const asText = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : ''
 const toDateTimeInput = (value: unknown) => {
@@ -64,7 +63,7 @@ const defaultDraft = (settings?: SettingsBundle): SettingsDraft => ({
   eventDate: asText(settings?.public.eventDate),
   eventLocation: asText(settings?.public.eventLocation),
   committeeEmail: asText(settings?.public.committeeEmail),
-  registrationBaseUrl: asText(settings?.public.registrationBaseUrl) || 'https://vendordiwali.web.app',
+  registrationBaseUrl: asText(settings?.public.registrationBaseUrl),
   foodFee: asText(settings?.public.foodFee),
   productFee: asText(settings?.public.productFee),
   paymentInstructions: asText(settings?.public.paymentInstructions),
@@ -108,7 +107,7 @@ export default function SettingsPage() {
     const payload = {
       public: {
         festivalName: draft.festivalName.trim(), eventDate: draft.eventDate.trim(), eventLocation: draft.eventLocation.trim(),
-        committeeEmail: draft.committeeEmail.trim(), registrationBaseUrl: draft.registrationBaseUrl.trim(),
+        committeeEmail: draft.committeeEmail.trim(), registrationBaseUrl: draft.registrationBaseUrl.trim() || window.location.origin,
         foodFee: draft.foodFee === '' ? null : Number(draft.foodFee),
         productFee: draft.productFee === '' ? null : Number(draft.productFee), paymentInstructions: draft.paymentInstructions.trim(),
         paymentUrl: draft.paymentUrl.trim(),
@@ -125,7 +124,7 @@ export default function SettingsPage() {
       },
     }
     try {
-      await httpsCallable<typeof payload, { saved: boolean }>(functions, 'saveSettings')(payload)
+      await savePortalSettings(payload)
       await mutate()
       setMessage('Settings saved. Signed agreements remain attached to their original contract versions.')
     } catch (cause) {
@@ -141,7 +140,7 @@ export default function SettingsPage() {
     setAdminMessage('')
     setAdminError('')
     try {
-      await httpsCallable<{ uid: string; enabled: boolean }, { email: string }>(functions, 'setCommitteeUserAccess')({ uid: user.uid, enabled })
+      await setCommitteeAccess(user.uid, enabled)
       await mutateAdmins()
       setAdminMessage(`${user.email || user.uid} ${enabled ? 'can now access' : 'no longer has access to'} the committee portal.`)
     } catch (cause) {
@@ -162,7 +161,7 @@ export default function SettingsPage() {
           <Field label="Event date"><input maxLength={120} placeholder="Not announced" value={draft.eventDate} onChange={event => update('eventDate', event.target.value)} /></Field>
           <Field label="Event location"><input maxLength={200} value={draft.eventLocation} onChange={event => update('eventLocation', event.target.value)} /></Field>
           <Field label="Committee contact email"><input type="email" maxLength={254} value={draft.committeeEmail} onChange={event => update('committeeEmail', event.target.value)} /></Field>
-          <Field label="Public registration website"><input type="url" required maxLength={500} value={draft.registrationBaseUrl} onChange={event => update('registrationBaseUrl', event.target.value)} /><small>Invitation links use this HTTPS origin. The current configured domain is prefilled.</small></Field>
+          <Field label="Public registration website"><input type="url" maxLength={500} placeholder="Uses the current deployment URL" value={draft.registrationBaseUrl} onChange={event => update('registrationBaseUrl', event.target.value)} /><small>The live deployment origin is used automatically when creating invitation links.</small></Field>
         </div>
       </section>
 
@@ -212,7 +211,7 @@ export default function SettingsPage() {
 
       <section className="admin-panel setting-panel">
         <h2>Email delivery</h2>
-        <p className="settings-description">The trusted gateway source is <code>google-apps-script.gs</code> at the project root. Deploy it as a Google Apps Script web app, set its Script Property <code>CARMEL_EMAIL_TOKEN</code>, then configure Firebase Functions secrets <code>APPS_SCRIPT_ENDPOINT</code> (the deployed <code>script.google.com/macros/s/.../exec</code> URL) and <code>APPS_SCRIPT_TOKEN</code> (the same token). Run the web app as the committee account and allow access to anyone; the shared token protects delivery. These values are never stored in Firestore. Without those secrets, automated delivery fails visibly and private invitation links remain available for manual sending.</p>
+        <p className="settings-description">Invitation and application emails are sent manually by the committee. Copy the private registration link and send it to the vendor from your committee email account. The portal does not store email credentials or call a server-side email service.</p>
       </section>
       {formError && <div className="admin-alert" role="alert">{formError}</div>}
       {message && <div className="settings-success" role="status">{message}</div>}
@@ -221,14 +220,14 @@ export default function SettingsPage() {
 
     <section className="admin-panel setting-panel committee-users-panel">
       <h2>Committee users</h2>
-      <p className="settings-description">New sign-ups are listed as pending. Enable access only for accounts you recognize; every new profile starts with the admin role and disabled access.</p>
-      {adminsError && <div className="admin-alert" role="alert">Unable to load committee users. Confirm that the deployed listCommitteeUsers function is available.</div>}
+      <p className="settings-description">New sign-ups start with admin set to disabled. Enable access only for accounts you recognize.</p>
+      {adminsError && <div className="admin-alert" role="alert">Unable to load committee users. Confirm Firestore permissions.</div>}
       {adminMessage && <div className="settings-success" role="status">{adminMessage}</div>}
       {adminError && <div className="admin-alert" role="alert">{adminError}</div>}
       <div className="committee-user-list">
         {admins.map(user => <div className="committee-user-row" key={user.uid}>
-          <span className="committee-user-identity"><b>{user.email || user.uid}</b><small>{user.role} · {user.disabled ? 'Pending access' : 'Active access'}{user.firebaseDisabled ? ' · Disabled in Firebase Authentication' : ''}</small></span>
-          <button type="button" className={`text-button ${user.disabled ? '' : 'danger-action'}`} disabled={adminBusy !== '' || user.firebaseDisabled} onClick={() => changeAdminAccess(user, user.disabled)}>{adminBusy === user.uid ? 'Updating…' : user.disabled ? 'Enable access' : 'Disable access'}</button>
+          <span className="committee-user-identity"><b>{user.email || user.uid}</b><small>admin: {user.admin}</small></span>
+          <button type="button" className={`text-button ${user.admin !== 'enabled' ? '' : 'danger-action'}`} disabled={adminBusy !== ''} onClick={() => changeAdminAccess(user, user.admin !== 'enabled')}>{adminBusy === user.uid ? 'Updating…' : user.admin !== 'enabled' ? 'Enable access' : 'Disable access'}</button>
         </div>)}
         {admins.length === 0 && !adminsError && <p className="settings-description">No committee accounts yet. New sign-ups will appear here.</p>}
       </div>

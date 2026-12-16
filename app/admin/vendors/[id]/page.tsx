@@ -5,11 +5,11 @@ import useSWR from 'swr'
 import { useParams } from 'next/navigation'
 import { FormEvent, useState } from 'react'
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
-import { getFunctions, httpsCallable } from 'firebase/functions'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { ArrowLeft, Clock3, ExternalLink, FileText } from 'lucide-react'
 import { AdminShell } from '@/components/admin-shell'
 import { db } from '@/lib/firebase'
+import { regenerateVendorInvitation, revokeVendorInvitation, setVendorPaymentVerification } from '@/lib/portal-data'
 import './profile.css'
 
 type Vendor = Record<string, unknown> & {
@@ -26,7 +26,6 @@ type Vendor = Record<string, unknown> & {
   registeredAt?: { toDate?: () => Date }
 }
 type Detail = { vendor: Vendor; contract: Record<string, unknown> | null; invitation: Record<string, unknown> | null; activity: Record<string, unknown>[]; settings: Record<string, unknown> }
-const functions = getFunctions(undefined, 'us-central1')
 const dateLabel = (value: unknown) => value && typeof value === 'object' && 'toDate' in value ? (value as { toDate: () => Date }).toDate().toLocaleString() : 'Not recorded'
 const textLabel = (value: unknown) => typeof value === 'string' && value.trim() ? value : '—'
 const displayValue = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : '—'
@@ -70,8 +69,8 @@ export default function VendorProfilePage() {
     setActionError('')
     setActionMessage('')
     try {
-      const result = await httpsCallable<{ vendorId: string }, { url: string }>(functions, 'regenerateInvitation')({ vendorId: id })
-      setNewLink(result.data.url)
+      const result = await regenerateVendorInvitation(id)
+      setNewLink(result.url)
       setActionMessage('A replacement invitation is ready. Copy it and send it using the committee email account.')
       await mutate()
     } catch (cause) {
@@ -86,7 +85,7 @@ export default function VendorProfilePage() {
     setBusy(true)
     setActionError('')
     try {
-      await httpsCallable<{ invitationId: string }, unknown>(functions, 'revokeInvitation')({ invitationId: String(data.invitation.invitationId || vendor?.invitationId) })
+      await revokeVendorInvitation(String(data.invitation.invitationId || vendor?.invitationId), id)
       setActionMessage('The invitation was revoked.')
       await mutate()
     } catch (cause) {
@@ -105,7 +104,7 @@ export default function VendorProfilePage() {
     setActionError('')
     setActionMessage('')
     try {
-      await httpsCallable(functions, 'setPaymentVerification')({ vendorId: id, verified, verificationNote: verificationNote.trim() })
+      await setVendorPaymentVerification(id, verified, verificationNote.trim())
       setVerificationNote('')
       setActionMessage(verified ? 'Payment verification was recorded.' : 'Payment verification was reversed and the reason was recorded.')
       await mutate()
@@ -158,7 +157,7 @@ export default function VendorProfilePage() {
       }
       paragraph('Vendor Agreement', 9, bold)
       paragraph(String(contract.contractTitle || 'Signed vendor agreement'), 18, bold, 4)
-      paragraph(`Contract version: ${displayValue(contract.contractVersion)}\nVendor: ${displayValue(vendor.businessName)}\nContact: ${displayValue(vendor.contactName)}\nVerified email: ${displayValue(contract.verifiedEmail)}\nSigned: ${dateLabel(contract.signatureTimestamp)}`, 10, regular, 14)
+      paragraph(`Contract version: ${displayValue(contract.contractVersion)}\nVendor: ${displayValue(vendor.businessName)}\nContact: ${displayValue(vendor.contactName)}\nInvited email: ${displayValue((contract.invitedEmail || contract.verifiedEmail))}\nSigned: ${dateLabel(contract.signatureTimestamp)}`, 10, regular, 14)
       paragraph('AGREEMENT', 11, bold, 7)
       paragraph(String(contract.contractTextSnapshot || ''), 10, regular, 14)
       const provisions = Array.isArray(contract.provisions) ? contract.provisions as { text?: string; initials?: string }[] : []
@@ -175,7 +174,7 @@ export default function VendorProfilePage() {
         const scale = Math.min(240 / signatureImage.width, 70 / signatureImage.height)
         page.drawImage(signatureImage, { x: margin, y: y - signatureImage.height * scale, width: signatureImage.width * scale, height: signatureImage.height * scale })
         y -= signatureImage.height * scale + 16
-        paragraph(`Printed legal name: ${displayValue(contract.printedName)}\nSigned by: ${displayValue(contract.verifiedEmail)}\nTimestamp: ${dateLabel(contract.signatureTimestamp)}`, 9, regular)
+        paragraph(`Printed legal name: ${displayValue(contract.printedName)}\nInvitation email: ${displayValue((contract.invitedEmail || contract.verifiedEmail))}\nTimestamp: ${dateLabel(contract.signatureTimestamp)}`, 9, regular)
       }
       const bytes = await pdf.save()
       const blob = new Blob([bytes], { type: 'application/pdf' })
@@ -205,7 +204,7 @@ export default function VendorProfilePage() {
         <section className="admin-panel profile-panel"><div className="panel-heading"><div><h2>Invitation</h2><p>Private registration access</p></div></div>
           {data?.invitation ? <dl className="profile-details"><DetailRow label="Status" value={textLabel(data.invitation.status)} /><DetailRow label="Created" value={dateLabel(data.invitation.createdAt)} /><DetailRow label="Expires" value={dateLabel(data.invitation.expiresAt)} /><DetailRow label="Used" value={dateLabel(data.invitation.usedAt)} /><DetailRow label="Email delivery" value={textLabel(data.invitation.emailStatus)} /><DetailRow label="Email sent" value={dateLabel(data.invitation.emailSentAt)} /></dl> : <div className="profile-pending">No invitation record found.</div>}
           {vendor.status !== 'registered' && <div className="profile-actions"><button className="button-secondary" type="button" disabled={busy} onClick={regenerateInvitation}>Generate replacement link</button>{data?.invitation?.status === 'active' && <button className="text-button danger-action" type="button" disabled={busy} onClick={revokeInvitation}>Revoke invitation</button>}</div>}
-          <p className="directory-note">Invitation tokens are stored as hashes and cannot be reversed. Delivery status is recorded after each email attempt; the initial invitation can be sent from Approvals.</p>
+          <p className="directory-note">Invitation tokens are stored as hashes and cannot be reversed. Copy the private link from the invitation dialog and send it manually to the invited vendor.</p>
         </section>
       </div>
 
@@ -223,7 +222,7 @@ export default function VendorProfilePage() {
 
       <section className="admin-panel profile-panel"><div className="panel-heading"><div><h2>Contract and signature</h2><p>Signed snapshot, consent, and audit details</p></div>{contract && <button className="button-secondary" type="button" disabled={busy} onClick={downloadSignedAgreement}><FileText size={14} /> Download signed PDF</button>}</div>
         {contract ? <>
-          <dl className="profile-details"><DetailRow label="Contract title" value={textLabel(contract.contractTitle)} /><DetailRow label="Version" value={textLabel(contract.contractVersion)} /><DetailRow label="Printed name" value={textLabel(contract.printedName)} /><DetailRow label="Signature date" value={dateLabel(contract.signatureTimestamp)} /><DetailRow label="Verified email" value={textLabel(contract.verifiedEmail)} /><DetailRow label="Final acknowledgment" value={dateLabel(contract.finalAcknowledgmentAt)} /></dl>
+          <dl className="profile-details"><DetailRow label="Contract title" value={textLabel(contract.contractTitle)} /><DetailRow label="Version" value={textLabel(contract.contractVersion)} /><DetailRow label="Printed name" value={textLabel(contract.printedName)} /><DetailRow label="Signature date" value={dateLabel(contract.signatureTimestamp)} /><DetailRow label="Invited email" value={textLabel((contract.invitedEmail || contract.verifiedEmail))} /><DetailRow label="Final acknowledgment" value={dateLabel(contract.finalAcknowledgmentAt)} /></dl>
           <div className="contract-scroll profile-contract"><pre>{String(contract.contractTextSnapshot || '')}</pre></div>
           {Array.isArray(contract.provisions) && <div className="provision-list">{(contract.provisions as { id?: string; text?: string; initials?: string }[]).map((provision, index) => <div className="provision-item" key={provision.id || index}><p>{provision.text}</p><small>Initials: {provision.initials || '—'}</small></div>)}</div>}
           {typeof contract.signatureDataUrl === 'string' && contract.signatureDataUrl.startsWith('data:image/png;base64,') && <div className="profile-signature"><img src={contract.signatureDataUrl} alt="Vendor's electronic signature" /></div>}

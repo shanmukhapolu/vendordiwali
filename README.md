@@ -1,29 +1,37 @@
 # Carmel Diwali Vendor Portal
 
-A Next.js + Firebase application for Carmel Diwali vendor interest, invitation-based registration, committee approvals, agreement signing, and registration tracking.
+Next.js application using Firebase Authentication and Cloud Firestore. The repository intentionally has no Cloud Functions. The app is hosted on Vercel, which builds and deploys from the `main` branch. Firebase is used only for Authentication and Cloud Firestore.
 
-## Application routes
-
-### Public
-- `/` — Festival/vendor landing page.
-- `/interest` — Initial vendor interest application.
-- `/register/[token]` — Private, one-time vendor registration invitation.
-
-### Committee
-- `/admin` — Dashboard and live registration summaries.
+## Routes
+- `/` — Vendor interest form.
+- `/register/[token]` — Private vendor registration invitation.
+- `/admin` — Committee dashboard.
 - `/admin/vendors` — Vendor directory and invitation management.
-- `/admin/vendors/[id]` — Vendor profile, registration responses, signed agreement, payment acknowledgment, invitation, and activity.
-- `/admin/approvals` — Review interest applications and issue registration invitations.
-- `/admin/settings` — Event, registration, contract, fee, and email configuration.
+- `/admin/vendors/[id]` — Vendor record, agreement, payment, and activity.
+- `/admin/approvals` — Review public interest submissions.
+- `/admin/settings` — Festival settings, contract, and committee access.
+
+## Firebase setup
+1. Enable Email/Password in Firebase Authentication for committee accounts.
+2. Create committee accounts from the admin sign-in screen. Each new profile is written to `committeeUsers/{uid}` with `admin: "disabled"`.
+3. To grant committee access, edit that document in Firestore and set `admin` to the exact string `"enabled"`. Set it back to `"disabled"` to revoke access. Do not allow users to edit their own admin field.
+4. Deploy Firestore rules with `firebase deploy --only firestore:rules`.
+5. Keep Vercel connected to the repository and set the production branch to `main`. No Firebase Hosting or App Hosting deployment is required.
+
+## Vendor invitations
+Invitations use a cryptographically random bearer token. Only its SHA-256 hash is stored in Firestore. The raw token appears only in the generated URL. Links expire based on the setting in the committee portal, can be revoked or replaced, and can be redeemed once. Vendors do not create accounts and are not asked to verify their email address. Anyone with the private link can complete the registration, so share it only with the intended vendor.
+
+## Firestore architecture
+Public visitors can create interest applications. Enabled committee accounts can read and manage applications, vendors, invitations, contracts, settings, activity, and committee profiles. A vendor with an active private invitation can read the limited invitation/vendor information needed to register and submit the agreement. Firestore Security Rules enforce the allowed operations.
+
+## Important limitations
+- There are no server-side functions or trusted email-delivery service. Invitation and application emails must be sent manually by the committee using the copied link and the vendor's email client.
+- Public interest submissions are validated by Firestore Rules but do not have server-side IP throttling or CAPTCHA.
+- The payment checkbox is a vendor self-attestation. It does not confirm that a payment was received.
+- The signature is stored with the submitted agreement as a record of the vendor's electronic acknowledgment. Have the committee review the agreement and signature process before relying on it legally.
 
 ## Local development
-
-Requirements:
-- Node.js 22
-- pnpm 12.3.4
-- Firebase project access
-
-Install and run:
+Node.js 22 and pnpm 12.3.4 are used by CI.
 
 ```bash
 corepack enable
@@ -31,81 +39,7 @@ pnpm install --frozen-lockfile
 pnpm dev
 ```
 
-The Firebase web configuration is in `lib/firebase.ts`. Firebase web API keys are public client configuration, not authorization. Firestore Security Rules and callable Cloud Functions enforce access.
-
-## Firebase services
-
-The project uses:
-- Firebase Authentication for committee accounts and passwordless vendor email-link verification.
-- Cloud Firestore for vendor, application, invitation, contract, settings, and activity records.
-- Cloud Functions in `functions/` for trusted writes, invitation validation/redemption, approval decisions, and email delivery.
-- Firebase App Hosting for the Next.js application.
-
-### Authentication setup
-
-In Firebase Console → Authentication → Sign-in method:
-1. Enable Email/Password for committee administrator sign-in.
-2. Enable Email link (passwordless sign-in) for vendor email verification.
-3. Add the production application host to Authorized domains. The domain used in the email-link continue URL must be authorized.
-
-The vendor flow does not ask vendors to create a password. A secure Firebase email sign-in link verifies the invitation email and creates/uses the Firebase Auth identity needed by the registration submission function.
-
-### Firestore and Cloud Functions
-
-Deploy the Firestore rules and Cloud Functions:
-
-```bash
-firebase use vendordiwali
-firebase deploy --only firestore:rules,functions
-```
-
-Build the functions locally before deploying:
-
-```bash
-npm --prefix functions install --include=dev
-npm --prefix functions run build
-```
-
-### Email delivery through Google Apps Script
-
-Cloud Functions call a deployed Google Apps Script web app. Configure the two Functions secrets:
-
-```bash
-firebase functions:secrets:set APPS_SCRIPT_ENDPOINT
-firebase functions:secrets:set APPS_SCRIPT_TOKEN
-```
-
-- `APPS_SCRIPT_ENDPOINT`: the deployed Apps Script web-app URL ending in `/exec`.
-- `APPS_SCRIPT_TOKEN`: a long random shared token. Set the same value in the Apps Script project's Script Properties as `CARMEL_EMAIL_TOKEN`.
-
-Deploy the Apps Script web app to execute as the committee-owned account and grant the required mail-sending permission. The script should only accept requests carrying the shared token. Never place the endpoint token in frontend code or commit it to Git.
-
-After setting or rotating secrets, deploy the Functions again. Email status and delivery errors are recorded on the related application, invitation, or vendor record.
-
-## Contract and registration behavior
-
-- Contract content and required initialed provisions are managed in Settings.
-- A signed registration stores a snapshot of the exact contract version shown to the vendor.
-- The vendor must scroll to the end of the contract, acknowledge it, enter required initials, draw a signature, and provide explicit electronic-signature consent.
-- The signed agreement can be downloaded as a PDF from the vendor profile.
-- Payment is currently an external link plus vendor self-attestation. A checked box is not proof of payment; committee verification is stored separately.
-- Invitation tokens are random, stored as SHA-256 hashes, expire, can be revoked, and are consumed atomically on successful registration.
-- Registration drafts are saved in the vendor's browser so they can return after email verification.
-
-The committee should have the final agreement and electronic-signature procedure reviewed before using it as a legally binding contract.
-
-## Hosting note
-
-This repository contains `apphosting.yaml` and is structured for **Firebase App Hosting**, which is the Firebase product intended for dynamic Next.js applications. The current `firebase.json` configures Firestore and Functions; it does not configure classic Firebase Hosting.
-
-Therefore, do not assume `vendordiwali.web.app` will serve this Next.js app just because the Firebase project is named `vendordiwali`. App Hosting has its own backend domain and supports custom domains. The `.web.app` subdomain belongs to a Firebase Hosting site. Choose and configure one hosting route in the Firebase Console before sending vendor links, then set `registrationBaseUrl` in Admin → Settings to the actual production origin.
-
-The root package currently pins Next.js `16.4.6`. Check the current Firebase App Hosting framework support schedule before production rollout: versions newer than the active supported release can be treated as preview/best-effort. If the App Hosting build adapter rejects this version, pin a supported Next.js release and regenerate `pnpm-lock.yaml` together; do not edit only `package.json`.
-
-## Build checks
-
 ```bash
 pnpm build
-npm --prefix functions install --include=dev
-npm --prefix functions run build
+firebase deploy --only firestore:rules
 ```
