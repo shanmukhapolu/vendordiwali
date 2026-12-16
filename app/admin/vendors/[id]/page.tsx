@@ -156,7 +156,7 @@ export default function VendorProfilePage() {
         }
         y -= gap
       }
-      paragraph('CARMEL DIWALI FESTIVAL OF LIGHTS', 9, bold)
+      paragraph('Vendor Agreement', 9, bold)
       paragraph(String(contract.contractTitle || 'Signed vendor agreement'), 18, bold, 4)
       paragraph(`Contract version: ${displayValue(contract.contractVersion)}\nVendor: ${displayValue(vendor.businessName)}\nContact: ${displayValue(vendor.contactName)}\nVerified email: ${displayValue(contract.verifiedEmail)}\nSigned: ${dateLabel(contract.signatureTimestamp)}`, 10, regular, 14)
       paragraph('AGREEMENT', 11, bold, 7)

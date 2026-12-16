@@ -7,8 +7,8 @@ const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
 
 export const metadata: Metadata = {
-  title: 'Vendor Interest | Carmel Diwali Festival of Lights',
-  description: 'Apply to be considered as a food or product vendor at the Carmel Diwali Festival of Lights.',
+  title: 'Vendor Interest | Carmel Diwali',
+  description: 'Submit a food or product vendor interest application for Carmel Diwali.',
   generator: 'v0.app',
   icons: {
     icon: [
@@ -31,7 +31,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = {
   colorScheme: 'light',
-  themeColor: '#ffffff',
+  themeColor: '#f6f8fb',
 }
 
 export default function RootLayout({

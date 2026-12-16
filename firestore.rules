@@ -1,8 +1,35 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function committeeProfilePath(uid) {
+      return /databases/$(database)/documents/committeeUsers/$(uid);
+    }
+
     function isCommittee() {
-      return request.auth != null && request.auth.token.admin == true;
+      return request.auth != null && (
+        (exists(committeeProfilePath(request.auth.uid))
+          && get(committeeProfilePath(request.auth.uid)).data.role == 'admin'
+          && get(committeeProfilePath(request.auth.uid)).data.disabled == false)
+        || (!exists(committeeProfilePath(request.auth.uid)) && request.auth.token.admin == true)
+      );
+    }
+
+    match /committeeUsers/{userId} {
+      allow get: if request.auth != null && (request.auth.uid == userId || isCommittee());
+      allow list: if isCommittee();
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'role', 'disabled', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role == 'admin'
+        && request.resource.data.disabled == true
+        && request.resource.data.createdAt == request.time;
+      allow update: if isCommittee()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['role', 'disabled', 'updatedAt'])
+        && request.resource.data.role == 'admin'
+        && request.resource.data.disabled is bool;
+      allow delete: if false;
     }
 
     match /applications/{applicationId} {

@@ -2,14 +2,14 @@
 
 import { FormEvent, ReactNode, useEffect, useState } from 'react'
 import useSWR from 'swr'
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore'
+import { doc, getDoc } from 'firebase/firestore'
 import { getFunctions, httpsCallable } from 'firebase/functions'
 import { AdminShell } from '@/components/admin-shell'
 import { db } from '@/lib/firebase'
 import './settings.css'
 
 type Provision = { id: string; text: string }
-type AdminUser = { uid: string; email: string; disabled: boolean }
+type AdminUser = { uid: string; email: string; role: string; disabled: boolean; firebaseDisabled: boolean }
 type SettingsBundle = {
   public: Record<string, unknown>
   invitations: Record<string, unknown>
@@ -60,7 +60,7 @@ const toDateTimeInput = (value: unknown) => {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 }
 const defaultDraft = (settings?: SettingsBundle): SettingsDraft => ({
-  festivalName: asText(settings?.public.festivalName) || 'Carmel Diwali Festival of Lights',
+  festivalName: asText(settings?.public.festivalName) || 'Carmel Diwali',
   eventDate: asText(settings?.public.eventDate),
   eventLocation: asText(settings?.public.eventLocation),
   committeeEmail: asText(settings?.public.committeeEmail),
@@ -85,7 +85,6 @@ export default function SettingsPage() {
   const { data: settings, error, isLoading, mutate } = useSWR('committee-settings', fetchSettings)
   const { data: admins = [], error: adminsError, mutate: mutateAdmins } = useSWR('committee-users', fetchCommitteeUsers)
   const [draft, setDraft] = useState<SettingsDraft>(defaultDraft())
-  const [adminEmail, setAdminEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [adminBusy, setAdminBusy] = useState('')
   const [message, setMessage] = useState('')
@@ -136,27 +135,20 @@ export default function SettingsPage() {
     }
   }
 
-  async function changeAdminAccess(emailValue: string, enabled: boolean) {
-    const normalizedEmail = emailValue.trim()
-    if (!enabled && !window.confirm(`Remove committee access for ${normalizedEmail}?`)) return
-    setAdminBusy(enabled ? 'grant' : normalizedEmail)
+  async function changeAdminAccess(user: AdminUser, enabled: boolean) {
+    if (!enabled && !window.confirm(`Disable committee access for ${user.email || user.uid}?`)) return
+    setAdminBusy(user.uid)
     setAdminMessage('')
     setAdminError('')
     try {
-      await httpsCallable<{ email: string; enabled: boolean }, { email: string }>(functions, 'setCommitteeUserAccess')({ email: normalizedEmail, enabled })
+      await httpsCallable<{ uid: string; enabled: boolean }, { email: string }>(functions, 'setCommitteeUserAccess')({ uid: user.uid, enabled })
       await mutateAdmins()
-      setAdminMessage(`${normalizedEmail} ${enabled ? 'can now access' : 'no longer has access to'} the committee portal.`)
-      if (enabled) setAdminEmail('')
+      setAdminMessage(`${user.email || user.uid} ${enabled ? 'can now access' : 'no longer has access to'} the committee portal.`)
     } catch (cause) {
       setAdminError(cause instanceof Error ? cause.message : 'Unable to update committee access.')
     } finally {
       setAdminBusy('')
     }
-  }
-
-  async function setAdminAccess(event: FormEvent<HTMLFormElement>, enabled: boolean) {
-    event.preventDefault()
-    await changeAdminAccess(adminEmail, enabled)
   }
 
   return <AdminShell title="Settings" subtitle="Manage festival details, registration rules, agreement versions, and committee access.">
@@ -229,17 +221,16 @@ export default function SettingsPage() {
 
     <section className="admin-panel setting-panel committee-users-panel">
       <h2>Committee users</h2>
-      <p className="settings-description">Grant portal access to an existing Firebase Authentication account. Access changes take effect after that person refreshes their ID token or signs in again.</p>
+      <p className="settings-description">New sign-ups are listed as pending. Enable access only for accounts you recognize; every new profile starts with the admin role and disabled access.</p>
       {adminsError && <div className="admin-alert" role="alert">Unable to load committee users. Confirm that the deployed listCommitteeUsers function is available.</div>}
       {adminMessage && <div className="settings-success" role="status">{adminMessage}</div>}
       {adminError && <div className="admin-alert" role="alert">{adminError}</div>}
-      <form className="committee-user-form" onSubmit={event => setAdminAccess(event, true)}>
-        <Field label="Firebase account email"><input type="email" required maxLength={254} value={adminEmail} onChange={event => setAdminEmail(event.target.value)} /></Field>
-        <button className="button-primary" type="submit" disabled={adminBusy !== ''}>{adminBusy === 'grant' ? 'Updating…' : 'Grant committee access'}</button>
-      </form>
       <div className="committee-user-list">
-        {admins.map(user => <div className="committee-user-row" key={user.uid}><span>{user.email}{user.disabled && <small> · Disabled in Firebase Authentication</small>}</span><button type="button" className="text-button danger-action" disabled={adminBusy !== '' || user.disabled} onClick={() => changeAdminAccess(user.email, false)}>Remove access</button></div>)}
-        {admins.length === 0 && !adminsError && <p className="settings-description">No committee administrators were returned.</p>}
+        {admins.map(user => <div className="committee-user-row" key={user.uid}>
+          <span className="committee-user-identity"><b>{user.email || user.uid}</b><small>{user.role} · {user.disabled ? 'Pending access' : 'Active access'}{user.firebaseDisabled ? ' · Disabled in Firebase Authentication' : ''}</small></span>
+          <button type="button" className={`text-button ${user.disabled ? '' : 'danger-action'}`} disabled={adminBusy !== '' || user.firebaseDisabled} onClick={() => changeAdminAccess(user, user.disabled)}>{adminBusy === user.uid ? 'Updating…' : user.disabled ? 'Enable access' : 'Disable access'}</button>
+        </div>)}
+        {admins.length === 0 && !adminsError && <p className="settings-description">No committee accounts yet. New sign-ups will appear here.</p>}
       </div>
     </section>
   </AdminShell>

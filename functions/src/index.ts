@@ -10,7 +10,6 @@ initializeApp()
 const db = getFirestore()
 const appsScriptEndpoint = defineSecret('APPS_SCRIPT_ENDPOINT')
 const appsScriptToken = defineSecret('APPS_SCRIPT_TOKEN')
-const bootstrapAdminEmail = defineSecret('BOOTSTRAP_ADMIN_EMAIL')
 const inviteHash = (token: string) => createHash('sha256').update(token).digest('hex')
 const text = (value: unknown, name: string, max: number, min = 1) => {
   if (typeof value !== 'string' || value.trim().length < min || value.trim().length > max) {
@@ -18,8 +17,13 @@ const text = (value: unknown, name: string, max: number, min = 1) => {
   }
   return value.trim()
 }
-const adminOnly = (request: { auth?: { uid: string; token: Record<string, unknown> } | null }) => {
-  if (!request.auth || request.auth.token.admin !== true) throw new HttpsError('permission-denied', 'Committee administrator access is required.')
+const adminOnly = async (request: { auth?: { uid: string; token: Record<string, unknown> } | null }) => {
+  if (!request.auth) throw new HttpsError('permission-denied', 'Committee administrator access is required.')
+  const profile = await db.collection('committeeUsers').doc(request.auth.uid).get()
+  const allowed = profile.exists
+    ? profile.get('role') === 'admin' && profile.get('disabled') === false
+    : request.auth.token.admin === true
+  if (!allowed) throw new HttpsError('permission-denied', 'Committee administrator access is required.')
   return request.auth.uid
 }
 const newInvite = () => ({ token: randomBytes(32).toString('base64url'), id: db.collection('invitations').doc().id })
@@ -122,7 +126,7 @@ export const submitInterest = onCall(async request => {
 })
 
 export const createInvitation = onCall(async request => {
-  const uid = adminOnly(request)
+  const uid = await adminOnly(request)
   const businessName = text(request.data?.businessName, 'Business name', 120)
   const contactName = text(request.data?.contactName, 'Contact name', 100)
   const email = text(request.data?.email, 'Email', 254).toLowerCase()
@@ -149,7 +153,7 @@ export const createInvitation = onCall(async request => {
 })
 
 export const regenerateInvitation = onCall({}, async request => {
-  const uid = adminOnly(request)
+  const uid = await adminOnly(request)
   const vendorId = text(request.data?.vendorId, 'Vendor ID', 128)
   const vendorRef = db.collection('vendors').doc(vendorId)
   const vendorSnapshot = await vendorRef.get()
@@ -196,7 +200,7 @@ export const validateInvitation = onCall({}, async request => {
 })
 
 export const revokeInvitation = onCall({}, async request => {
-  const uid = adminOnly(request)
+  const uid = await adminOnly(request)
   const invitationId = text(request.data?.invitationId, 'Invitation ID', 128)
   const ref = db.collection('invitations').doc(invitationId)
   await db.runTransaction(async tx => {
@@ -209,7 +213,7 @@ export const revokeInvitation = onCall({}, async request => {
 })
 
 export const approveApplication = onCall({}, async request => {
-  const uid = adminOnly(request)
+  const uid = await adminOnly(request)
   const applicationId = text(request.data?.applicationId, 'Application ID', 128)
   const appRef = db.collection('applications').doc(applicationId)
   const invite = newInvite()
@@ -314,7 +318,7 @@ export const submitRegistration = onCall({}, async request => {
 })
 
 export const reviewApplication = onCall(async request => {
-  const uid = adminOnly(request)
+  const uid = await adminOnly(request)
   const applicationId = text(request.data?.applicationId, 'Application ID', 128)
   const decision = text(request.data?.decision, 'Decision', 32)
   const committeeNotes = typeof request.data?.committeeNotes === 'string' ? request.data.committeeNotes.trim().slice(0, 2000) : ''
@@ -331,7 +335,7 @@ export const reviewApplication = onCall(async request => {
 })
 
 export const saveSettings = onCall(async request => {
-  const uid = adminOnly(request)
+  const uid = await adminOnly(request)
   const input = request.data as Record<string, unknown> | undefined
   if (!input || typeof input !== 'object') throw new HttpsError('invalid-argument', 'Settings are required.')
   const publicInput = input.public as Record<string, unknown> | undefined
@@ -419,7 +423,7 @@ export const saveSettings = onCall(async request => {
 })
 
 export const sendApplicationDecisionEmail = onCall({ secrets: [appsScriptEndpoint, appsScriptToken] }, async request => {
-  const uid = adminOnly(request)
+  const uid = await adminOnly(request)
   const applicationId = text(request.data?.applicationId, 'Application ID', 128)
   const resend = request.data?.resend === true
   const applicationRef = db.collection('applications').doc(applicationId)
@@ -454,7 +458,7 @@ export const sendApplicationDecisionEmail = onCall({ secrets: [appsScriptEndpoin
 })
 
 export const sendInvitationEmail = onCall({ secrets: [appsScriptEndpoint, appsScriptToken] }, async request => {
-  const uid = adminOnly(request)
+  const uid = await adminOnly(request)
   const vendorId = text(request.data?.vendorId, 'Vendor ID', 128)
   const token = text(request.data?.token, 'Invitation token', 128, 32)
   const resend = request.data?.resend === true
@@ -503,7 +507,7 @@ export const sendInvitationEmail = onCall({ secrets: [appsScriptEndpoint, appsSc
 })
 
 export const setPaymentVerification = onCall(async request => {
-  const actorId = adminOnly(request)
+  const actorId = await adminOnly(request)
   const vendorId = text(request.data?.vendorId, 'Vendor ID', 128)
   const verified = request.data?.verified
   const verificationNote = text(request.data?.verificationNote, 'Verification note', 500)
@@ -520,61 +524,72 @@ export const setPaymentVerification = onCall(async request => {
   return { verified }
 })
 
-export const bootstrapFirstCommitteeAdmin = onCall({ secrets: [bootstrapAdminEmail] }, async request => {
-  if (!request.auth || request.auth.token.email_verified !== true) throw new HttpsError('unauthenticated', 'Sign in and verify the account email first.')
-  if (request.auth.token.admin === true) return { configured: false, admin: true }
-  const email = String(request.auth.token.email || '').trim().toLowerCase()
-  const configuredEmail = bootstrapAdminEmail.value().trim().toLowerCase()
-  if (!configuredEmail || email !== configuredEmail) throw new HttpsError('permission-denied', 'This account is not the configured initial committee administrator.')
-  const auth = getAuth()
-  let pageToken: string | undefined
-  do {
-    const page = await auth.listUsers(1000, pageToken)
-    if (page.users.some(user => user.customClaims?.admin === true)) throw new HttpsError('failed-precondition', 'A committee administrator already exists.')
-    pageToken = page.pageToken
-  } while (pageToken)
-  const user = await auth.getUser(request.auth.uid)
-  const markerRef = db.doc('system/committeeAdminBootstrap')
-  await db.runTransaction(async tx => {
-    const marker = await tx.get(markerRef)
-    if (marker.exists) throw new HttpsError('failed-precondition', 'Initial committee access has already been configured.')
-    tx.create(markerRef, { uid: user.uid, email, createdAt: FieldValue.serverTimestamp() })
-  })
-  try {
-    await auth.setCustomUserClaims(user.uid, { ...(user.customClaims || {}), admin: true })
-  } catch (error) {
-    await markerRef.delete()
-    throw error
-  }
-  await db.collection('activityLogs').add({ type: 'first_committee_admin_bootstrapped', actorId: user.uid, createdAt: FieldValue.serverTimestamp() })
-  return { configured: true, email }
-})
-
 export const listCommitteeUsers = onCall(async request => {
-  adminOnly(request)
-  const users = await getAuth().listUsers(1000)
-  return { users: users.users.filter(user => user.customClaims?.admin === true).map(user => ({ uid: user.uid, email: user.email || '', disabled: user.disabled })) }
+  await adminOnly(request)
+  const [profiles, authUsers] = await Promise.all([
+    db.collection('committeeUsers').where('role', '==', 'admin').get(),
+    getAuth().listUsers(1000),
+  ])
+  const profileIds = new Set(profiles.docs.map(profile => profile.id))
+  const users = profiles.docs.map(profile => ({
+    uid: profile.id,
+    email: String(profile.get('email') || ''),
+    role: 'admin',
+    disabled: profile.get('disabled') !== false,
+    firebaseDisabled: authUsers.users.find(user => user.uid === profile.id)?.disabled ?? false,
+  }))
+  for (const user of authUsers.users) {
+    if (!profileIds.has(user.uid) && user.customClaims?.admin === true) {
+      users.push({ uid: user.uid, email: user.email || '', role: 'admin', disabled: false, firebaseDisabled: user.disabled })
+    }
+  }
+  return { users }
 })
 
 export const setCommitteeUserAccess = onCall(async request => {
-  const actorId = adminOnly(request)
-  const email = text(request.data?.email, 'Email', 254).toLowerCase()
+  const actorId = await adminOnly(request)
+  const targetUid = text(request.data?.uid, 'User ID', 128)
   const enabled = request.data?.enabled
-  if (typeof enabled !== 'boolean' || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new HttpsError('invalid-argument', 'Provide a valid email and access state.')
-  const target = await getAuth().getUserByEmail(email).catch(() => {
-    throw new HttpsError('not-found', 'Create this user in Firebase Authentication before granting committee access.')
+  if (typeof enabled !== 'boolean' || !/^[A-Za-z0-9:_-]+$/.test(targetUid)) throw new HttpsError('invalid-argument', 'Provide a valid user and access state.')
+  if (targetUid === actorId && !enabled) throw new HttpsError('failed-precondition', 'You cannot remove your own committee access.')
+  const auth = getAuth()
+  const target = await auth.getUser(targetUid).catch(() => {
+    throw new HttpsError('not-found', 'The Firebase Authentication account was not found.')
   })
-  if (target.uid === actorId && !enabled) throw new HttpsError('failed-precondition', 'You cannot remove your own committee access.')
-  if (!enabled && target.customClaims?.admin === true) {
-    const admins = await getAuth().listUsers(1000)
-    if (admins.users.filter(user => user.customClaims?.admin === true).length <= 1) throw new HttpsError('failed-precondition', 'At least one committee administrator must remain.')
+  const profileRef = db.collection('committeeUsers').doc(targetUid)
+  const profile = await profileRef.get()
+  if (!enabled && !profile.exists && target.customClaims?.admin !== true) {
+    throw new HttpsError('failed-precondition', 'This account does not have committee access to remove.')
   }
-  const claims = { ...(target.customClaims || {}) }
-  if (enabled) claims.admin = true
-  else delete claims.admin
-  await getAuth().setCustomUserClaims(target.uid, claims)
-  await db.collection('activityLogs').add({ type: enabled ? 'committee_access_granted' : 'committee_access_removed', actorId, targetUid: target.uid, targetEmail: email, createdAt: FieldValue.serverTimestamp() })
-  return { uid: target.uid, email, enabled }
+  if (!enabled) {
+    const profiles = await db.collection('committeeUsers').where('role', '==', 'admin').get()
+    const profileIds = new Set(profiles.docs.map(item => item.id))
+    const authUsers = await auth.listUsers(1000)
+    const activeProfiles = profiles.docs.filter(item => item.get('disabled') === false).length
+    const legacyAdmins = authUsers.users.filter(user => !profileIds.has(user.uid) && user.customClaims?.admin === true).length
+    const targetIsActive = profile.exists
+      ? profile.get('role') === 'admin' && profile.get('disabled') === false
+      : target.customClaims?.admin === true
+    if (targetIsActive && activeProfiles + legacyAdmins <= 1) {
+      throw new HttpsError('failed-precondition', 'At least one committee administrator must remain.')
+    }
+  }
+  await profileRef.set({
+    uid: target.uid,
+    email: target.email || '',
+    role: 'admin',
+    disabled: !enabled,
+    ...(profile.exists ? {} : { createdAt: FieldValue.serverTimestamp() }),
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true })
+  await db.collection('activityLogs').add({
+    type: enabled ? 'committee_access_granted' : 'committee_access_removed',
+    actorId,
+    targetUid: target.uid,
+    targetEmail: target.email || '',
+    createdAt: FieldValue.serverTimestamp(),
+  })
+  return { uid: target.uid, email: target.email || '', enabled }
 })
 
 export const sendInterestReceipt = onDocumentCreated({
