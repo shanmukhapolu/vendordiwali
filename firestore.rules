@@ -6,34 +6,6 @@ service cloud.firestore {
     }
 
     match /applications/{applicationId} {
-      allow create: if request.resource.data.keys().hasOnly([
-          'businessName', 'contactName', 'email', 'phone', 'website', 'vendorType',
-          'description', 'offerings', 'comments', 'status', 'createdAt'
-        ])
-        && request.resource.data.businessName is string
-        && request.resource.data.businessName.size() > 0
-        && request.resource.data.businessName.size() <= 120
-        && request.resource.data.contactName is string
-        && request.resource.data.contactName.size() > 0
-        && request.resource.data.contactName.size() <= 100
-        && request.resource.data.email is string
-        && request.resource.data.email.matches('^[^@ ]+@[^@ ]+\\.[^@ ]+$')
-        && request.resource.data.email.size() <= 254
-        && request.resource.data.phone is string
-        && request.resource.data.phone.size() <= 32
-        && request.resource.data.website is string
-        && request.resource.data.website.size() <= 300
-        && request.resource.data.vendorType in ['food', 'product']
-        && request.resource.data.description is string
-        && request.resource.data.description.size() >= 15
-        && request.resource.data.description.size() <= 1500
-        && request.resource.data.offerings is string
-        && request.resource.data.offerings.size() >= 5
-        && request.resource.data.offerings.size() <= 1500
-        && request.resource.data.comments is string
-        && request.resource.data.comments.size() <= 1000
-        && request.resource.data.status == 'pending'
-        && request.resource.data.createdAt == request.time;
       allow read, update, delete: if isCommittee();
     }
 
@@ -46,7 +18,8 @@ service cloud.firestore {
     }
 
     match /settings/{settingId} {
-      allow read, write: if isCommittee();
+      allow read: if isCommittee() || settingId in ['public', 'registration'];
+      allow write: if isCommittee();
     }
 
     match /contracts/{contractId} {

@@ -1,23 +1,183 @@
 'use client'
 
 import Link from 'next/link'
-import { FormEvent, useMemo, useState } from 'react'
+import { FormEvent, useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { collection, getDocs } from 'firebase/firestore'
 import { getFunctions, httpsCallable } from 'firebase/functions'
-import { ArrowRight, Copy, Plus, Search, Store, X } from 'lucide-react'
+import { Copy, Plus, Search, Store, X } from 'lucide-react'
 import { AdminShell } from '@/components/admin-shell'
 import { db } from '@/lib/firebase'
+import './vendors.css'
 
-type Vendor={id:string;businessName?:string;contactName?:string;contactEmail?:string;vendorType?:string;status?:string;invitationId?:string;createdAt?:{toDate?:()=>Date}}
-type InviteResult={vendorId:string;url:string;expiresAt:string}
-const functions=getFunctions(undefined,'us-central1')
-const fetchVendors=async()=>{const s=await getDocs(collection(db,'vendors'));return s.docs.map(d=>({id:d.id,...d.data()} as Vendor))}
+type Vendor = { id: string; businessName?: string; contactName?: string; contactEmail?: string; vendorType?: string; status?: string; invitationId?: string; createdAt?: { toDate?: () => Date }; registeredAt?: { toDate?: () => Date } }
+type InviteResult = { vendorId: string; url: string; expiresAt: string }
+type SortKey = 'businessName' | 'contactName' | 'contactEmail' | 'vendorType' | 'status' | 'createdAt'
+const functions = getFunctions(undefined, 'us-central1')
+const pageSize = 15
+const fetchVendors = async () => {
+  const snapshot = await getDocs(collection(db, 'vendors'))
+  return snapshot.docs.map(item => ({ id: item.id, ...item.data() } as Vendor))
+}
+const dateValue = (value?: { toDate?: () => Date }) => value?.toDate?.().getTime() || 0
+const csvCell = (value: unknown) => {
+  const text = String(value ?? '')
+  const safe = /^\s*[=+@-]/.test(text) ? `'${text}` : text
+  return `"${safe.replaceAll('"', '""')}"`
+}
 
-export default function VendorsPage(){const {data:items=[],error:loadError,isLoading,mutate}=useSWR('committee-vendors',fetchVendors);const [query,setQuery]=useState('');const [filter,setFilter]=useState('all');const [showForm,setShowForm]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [link,setLink]=useState('');const [newVendor,setNewVendor]=useState({businessName:'',contactName:'',email:'',phone:'',vendorType:'food',committeeNotes:''});const rows=useMemo(()=>items.filter(v=>{const haystack=`${v.businessName||''} ${v.contactName||''} ${v.contactEmail||''}`.toLowerCase();return haystack.includes(query.toLowerCase())&&(filter==='all'||v.status===filter||v.vendorType===filter)}),[items,query,filter])
-async function create(event:FormEvent<HTMLFormElement>){event.preventDefault();setBusy(true);setError('');try{const result=await httpsCallable<typeof newVendor,InviteResult>(functions,'createInvitation')(newVendor);setLink(result.data.url);await mutate();setNewVendor({businessName:'',contactName:'',email:'',phone:'',vendorType:'food',committeeNotes:''})}catch(e){setError(e instanceof Error?e.message:'Unable to create this invitation.')}finally{setBusy(false)}}
-async function regenerate(vendorId:string){if(!window.confirm('Generate a replacement registration link? Any previous active invitation will be revoked.'))return;setError('');try{const result=await httpsCallable<{vendorId:string},{url:string}>(functions,'regenerateInvitation')( {vendorId} );setLink(result.data.url);setShowForm(true);await mutate()}catch(e){setError(e instanceof Error?e.message:'Unable to regenerate this invitation.')}}
-async function revoke(invitationId:string){if(!window.confirm('Revoke this vendor invitation? This cannot be undone.'))return;setError('');try{await httpsCallable<{invitationId:string},unknown>(functions,'revokeInvitation')({invitationId});await mutate()}catch(e){setError(e instanceof Error?e.message:'Unable to revoke this invitation.')}}
-const action=<button className="button-primary admin-action" onClick={()=>{setLink('');setShowForm(true)}}><Plus size={15}/> Add vendor</button>
-return <AdminShell title="Vendors" subtitle="One directory for invitations and completed registrations." action={action}><div className="directory-toolbar"><div className="search-box"><Search size={16}/><input aria-label="Search vendors" placeholder="Search business, contact, or email" value={query} onChange={e=>setQuery(e.target.value)}/></div><div className="filter-tabs" role="group" aria-label="Filter vendors">{[['all','All'],['invited','Invited'],['registered','Registered'],['food','Food'],['product','Product']].map(([key,label])=><button key={key} className={filter===key?'selected':''} onClick={()=>setFilter(key)}>{label}</button>)}</div></div>{(error||loadError)&&<div className="admin-alert" role="alert">{error||'Unable to load vendor records. Check Firestore and administrator permissions.'}</div>}<section className="directory-panel"><div className="directory-count">{isLoading?'Loading…':`${rows.length} ${rows.length===1?'vendor':'vendors'}`}</div><div className="table-scroll"><table className="vendor-table"><thead><tr><th>BUSINESS</th><th>CONTACT</th><th>EMAIL</th><th>CATEGORY</th><th>STATUS</th><th>CREATED</th><th>ACTIONS</th></tr></thead><tbody>{rows.map(v=><tr key={v.id}><td><Link className="vendor-name-link" href={`/admin/vendors/${v.id}`}>{v.businessName||'Unnamed business'}</Link></td><td>{v.contactName||'—'}</td><td>{v.contactEmail||'—'}</td><td><span className="category-label">{v.vendorType==='food'?'Food vendor':v.vendorType==='product'?'Product vendor':'—'}</span></td><td><span className={`status-label ${v.status==='registered'?'registered':''}`}>{v.status||'—'}</span></td><td>{v.createdAt?.toDate?v.createdAt.toDate().toLocaleDateString():'—'}</td><td><div className="row-actions">{v.status!=='registered'&&<button onClick={()=>regenerate(v.id)}>New link</button>}{v.status==='invited'&&v.invitationId&&<button className="danger-action" onClick={()=>revoke(v.invitationId!)}>Revoke</button>}</div></td></tr>)}</tbody></table></div>{!isLoading&&rows.length===0&&<div className="admin-empty"><div className="empty-mark"><Store size={19}/></div><h3>{query||filter!=='all'?'No matches':'No vendor records'}</h3><p>{query||filter!=='all'?'Try a different search or filter.':'Create a vendor invitation to get started.'}</p></div>}</section><p className="directory-note">Invitations are created by trusted Firebase Cloud Functions; token hashes—not registration links—are stored in Firestore.</p>
-{showForm&&<div className="modal-backdrop" role="presentation"><section className="vendor-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-modal-title"><div className="modal-heading"><div><div className="eyebrow">COMMITTEE WORKSPACE</div><h2 id="vendor-modal-title">{link?'Invitation link ready':'Add a vendor'}</h2></div><button className="icon-button" aria-label="Close dialog" onClick={()=>{setShowForm(false);setLink('')}}><X size={17}/></button></div>{link?<div className="invite-success"><p>Share this private registration link with the invited vendor. It is shown only now; the invitation token is stored as a hash.</p><div className="invite-url">{link}</div><button className="button-primary" onClick={()=>navigator.clipboard.writeText(link)}><Copy size={14}/> Copy registration link</button></div>:<form className="vendor-form" onSubmit={create}><div className="form-field"><label htmlFor="invite-business">Business name *</label><input id="invite-business" required maxLength={120} value={newVendor.businessName} onChange={e=>setNewVendor({...newVendor,businessName:e.target.value})}/></div><div className="form-field"><label htmlFor="invite-contact">Contact person *</label><input id="invite-contact" required maxLength={100} value={newVendor.contactName} onChange={e=>setNewVendor({...newVendor,contactName:e.target.value})}/></div><div className="form-field"><label htmlFor="invite-email">Contact email *</label><input id="invite-email" type="email" required maxLength={254} value={newVendor.email} onChange={e=>setNewVendor({...newVendor,email:e.target.value})}/></div><div className="vendor-form-row"><div className="form-field"><label htmlFor="invite-phone">Phone</label><input id="invite-phone" type="tel" maxLength={32} value={newVendor.phone} onChange={e=>setNewVendor({...newVendor,phone:e.target.value})}/></div><div className="form-field"><label htmlFor="invite-type">Category *</label><select id="invite-type" value={newVendor.vendorType} onChange={e=>setNewVendor({...newVendor,vendorType:e.target.value})}><option value="food">Food vendor</option><option value="product">Product vendor</option></select></div></div><div className="form-field"><label htmlFor="invite-notes">Internal notes</label><textarea id="invite-notes" maxLength={2000} value={newVendor.committeeNotes} onChange={e=>setNewVendor({...newVendor,committeeNotes:e.target.value})}/></div>{error&&<div className="form-alert" role="alert">{error}</div>}<div className="modal-footer"><button type="button" className="button-secondary" onClick={()=>setShowForm(false)}>Cancel</button><button className="button-primary" disabled={busy}>{busy?'Creating…':'Create invitation'} <ArrowRight size={14}/></button></div></form>}</section></div>}</AdminShell>}
+export default function VendorsPage() {
+  const { data: items = [], error: loadError, isLoading, mutate } = useSWR('committee-vendors', fetchVendors)
+  const [queryText, setQueryText] = useState('')
+  const [statusFilter, setStatusFilter] = useState('all')
+  const [typeFilter, setTypeFilter] = useState('all')
+  const [sortKey, setSortKey] = useState<SortKey>('createdAt')
+  const [ascending, setAscending] = useState(false)
+  const [page, setPage] = useState(1)
+  const [showForm, setShowForm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [link, setLink] = useState('')
+  const [linkVendorId, setLinkVendorId] = useState('')
+  const [emailSent, setEmailSent] = useState(false)
+  const [emailBusy, setEmailBusy] = useState(false)
+  const [emailError, setEmailError] = useState('')
+  const [notice, setNotice] = useState('')
+  const [newVendor, setNewVendor] = useState({ businessName: '', contactName: '', email: '', phone: '', vendorType: 'food', committeeNotes: '' })
+  useEffect(() => { if (new URLSearchParams(window.location.search).get('add') === '1') setShowForm(true) }, [])
+  const filtered = useMemo(() => items.filter(vendor => {
+    const haystack = `${vendor.businessName || ''} ${vendor.contactName || ''} ${vendor.contactEmail || ''}`.toLowerCase()
+    return haystack.includes(queryText.trim().toLowerCase())
+      && (statusFilter === 'all' || vendor.status === statusFilter)
+      && (typeFilter === 'all' || vendor.vendorType === typeFilter)
+  }).sort((left, right) => {
+    const direction = ascending ? 1 : -1
+    if (sortKey === 'createdAt') return direction * (dateValue(left.createdAt) - dateValue(right.createdAt))
+    return direction * String(left[sortKey] || '').localeCompare(String(right[sortKey] || ''), undefined, { sensitivity: 'base' })
+  }), [items, queryText, statusFilter, typeFilter, sortKey, ascending])
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize))
+  const visiblePage = Math.min(page, pageCount)
+  const visible = filtered.slice((visiblePage - 1) * pageSize, visiblePage * pageSize)
+  useEffect(() => { if (page > pageCount) setPage(pageCount) }, [page, pageCount])
+
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await httpsCallable<typeof newVendor, InviteResult>(functions, 'createInvitation')(newVendor)
+      setLink(result.data.url)
+      setLinkVendorId(result.data.vendorId)
+      setEmailSent(false)
+      setEmailError('')
+      setNotice(`Invitation created. It expires ${new Date(result.data.expiresAt).toLocaleDateString()}. You can send it now or copy the link.`)
+      await mutate()
+      setNewVendor({ businessName: '', contactName: '', email: '', phone: '', vendorType: 'food', committeeNotes: '' })
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to create this invitation.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function regenerate(vendorId: string) {
+    if (!window.confirm('Generate a replacement registration link? Any previous active invitation will be revoked.')) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const result = await httpsCallable<{ vendorId: string }, { url: string; expiresAt: string }>(functions, 'regenerateInvitation')({ vendorId })
+      setLink(result.data.url)
+      setLinkVendorId(vendorId)
+      setEmailSent(false)
+      setEmailError('')
+      setNotice(`Replacement link ready. It expires ${new Date(result.data.expiresAt).toLocaleDateString()}.`)
+      setShowForm(true)
+      await mutate()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to regenerate this invitation.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function revoke(invitationId: string) {
+    if (!window.confirm('Revoke this vendor invitation? This cannot be undone.')) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await httpsCallable<{ invitationId: string }, unknown>(functions, 'revokeInvitation')({ invitationId })
+      setNotice('The invitation was revoked.')
+      await mutate()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to revoke this invitation.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  async function sendInvitationEmail(resend = false) {
+    if (!link || !linkVendorId) return
+    const token = new URL(link).pathname.split('/').pop()
+    if (!token) { setEmailError('The invitation link is invalid.'); return }
+    setEmailBusy(true)
+    setEmailError('')
+    try {
+      await httpsCallable(functions, 'sendInvitationEmail')({ vendorId: linkVendorId, token, resend })
+      setEmailSent(true)
+      setNotice('Invitation email sent to the vendor.')
+    } catch (cause) {
+      setEmailError(cause instanceof Error ? cause.message : 'Unable to send the invitation email. Check the email integration settings.')
+    } finally {
+      setEmailBusy(false)
+    }
+  }
+
+  function exportCsv() {
+    const headers = ['Business name', 'Contact person', 'Email', 'Category', 'Status', 'Invited date', 'Registered date']
+    const rows = filtered.map(vendor => [vendor.businessName, vendor.contactName, vendor.contactEmail, vendor.vendorType, vendor.status, vendor.createdAt?.toDate?.().toISOString(), vendor.registeredAt?.toDate?.().toISOString()])
+    const csv = [headers, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n')
+    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }))
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'carmel-diwali-vendors.csv'
+    anchor.click()
+    URL.revokeObjectURL(url)
+  }
+
+  function changeSort(key: SortKey) {
+    if (sortKey === key) setAscending(value => !value)
+    else { setSortKey(key); setAscending(true) }
+  }
+
+  const action = <button className="button-primary admin-action" type="button" onClick={() => { setLink(''); setShowForm(true) }}><Plus size={15} /> Add vendor</button>
+  return <AdminShell title="Vendors" subtitle="One directory for invitations and completed registrations." action={action}>
+    <div className="directory-toolbar"><div className="search-box"><Search size={16} /><input aria-label="Search vendors" placeholder="Search business, contact, or email" value={queryText} onChange={event => { setQueryText(event.target.value); setPage(1) }} /></div>
+      <div className="directory-filter-row"><div className="filter-tabs" role="group" aria-label="Filter by registration status">{[['all', 'All'], ['invited', 'Invited'], ['registered', 'Registered']].map(([key, label]) => <button key={key} type="button" className={statusFilter === key ? 'selected' : ''} onClick={() => { setStatusFilter(key); setPage(1) }}>{label}</button>)}</div>
+        <label className="category-filter">Category<select value={typeFilter} onChange={event => { setTypeFilter(event.target.value); setPage(1) }}><option value="all">All categories</option><option value="food">Food vendors</option><option value="product">Product vendors</option></select></label>
+      </div>
+    </div>
+    {(error || loadError) && <div className="admin-alert" role="alert">{error || 'Unable to load vendor records. Check Firestore and administrator permissions.'}</div>}
+    {notice && <div className="directory-notice" role="status">{notice}</div>}
+    <section className="directory-panel"><div className="directory-panel-heading"><div className="directory-count">{isLoading ? 'Loading vendors…' : `${filtered.length} ${filtered.length === 1 ? 'vendor' : 'vendors'}`}</div><button type="button" className="button-secondary" disabled={filtered.length === 0} onClick={exportCsv}>Export filtered CSV</button></div>
+      <div className="table-scroll"><table className="vendor-table"><thead><tr>{([['businessName', 'BUSINESS'], ['contactName', 'CONTACT'], ['contactEmail', 'EMAIL'], ['vendorType', 'CATEGORY'], ['status', 'STATUS'], ['createdAt', 'INVITED']] as [SortKey, string][]).map(([key, label]) => <th key={key}><button type="button" onClick={() => changeSort(key)} aria-label={`Sort by ${label.toLowerCase()}`}>{label}{sortKey === key ? ascending ? ' ↑' : ' ↓' : ''}</button></th>)}<th>REGISTERED</th><th>ACTIONS</th></tr></thead><tbody>
+        {visible.map(vendor => <tr key={vendor.id}><td><Link className="vendor-name-link" href={`/admin/vendors/${vendor.id}`}>{vendor.businessName || 'Unnamed business'}</Link></td><td>{vendor.contactName || '—'}</td><td>{vendor.contactEmail || '—'}</td><td><span className="category-label">{vendor.vendorType === 'food' ? 'Food vendor' : vendor.vendorType === 'product' ? 'Product vendor' : '—'}</span></td><td><span className={`status-label ${vendor.status === 'registered' ? 'registered' : ''}`}>{vendor.status || '—'}</span></td><td>{vendor.createdAt?.toDate?.().toLocaleDateString() || '—'}</td><td>{vendor.registeredAt?.toDate?.().toLocaleDateString() || '—'}</td><td><div className="row-actions">{vendor.status !== 'registered' && <button type="button" disabled={busy} onClick={() => regenerate(vendor.id)}>New link</button>}{vendor.status === 'invited' && vendor.invitationId && <button type="button" className="danger-action" disabled={busy} onClick={() => revoke(vendor.invitationId!)}>Revoke</button>}</div></td></tr>)}
+        </tbody></table></div>
+      {!isLoading && filtered.length === 0 && <div className="admin-empty"><div className="empty-mark"><Store size={19} /></div><h3>{queryText || statusFilter !== 'all' || typeFilter !== 'all' ? 'No matches' : 'No vendor records'}</h3><p>{queryText || statusFilter !== 'all' || typeFilter !== 'all' ? 'Try a different search or filter.' : 'Create a vendor invitation to get started.'}</p></div>}
+      {!isLoading && filtered.length > 0 && <div className="directory-pagination"><span>Page {visiblePage} of {pageCount}</span><div><button type="button" className="button-secondary" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Previous</button><button type="button" className="button-secondary" disabled={page >= pageCount} onClick={() => setPage(value => Math.min(pageCount, value + 1))}>Next</button></div></div>}
+    </section>
+    <p className="directory-note">Invitation tokens are stored as hashes and cannot be recovered. Email delivery is not configured; share invitation links through the committee email account.</p>
+    {showForm && <div className="modal-backdrop" role="presentation"><section className="vendor-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-modal-title"><div className="modal-heading"><div><div className="eyebrow">COMMITTEE WORKSPACE</div><h2 id="vendor-modal-title">{link ? 'Invitation link ready' : 'Add a vendor'}</h2></div><button className="icon-button" type="button" aria-label="Close dialog" onClick={() => { setShowForm(false); setLink('') }}><X size={17} /></button></div>
+      {link ? <div className="invite-success"><p>{notice || 'Share this private registration link with the invited vendor.'}</p><div className="invite-url">{link}</div><button className="button-primary" type="button" onClick={async () => { try { await navigator.clipboard.writeText(link); setNotice('Registration link copied.') } catch { setError('Clipboard access was denied. Select and copy the link manually.') } }}><Copy size={14} /> Copy registration link</button>{emailError && <div className="form-alert" role="alert">{emailError}</div>}<button className="button-secondary" type="button" disabled={emailBusy} onClick={() => sendInvitationEmail(emailSent)}>{emailBusy ? 'Sending email…' : emailSent ? 'Resend invitation email' : 'Send invitation email'}</button><p>For automated delivery, configure the Apps Script endpoint and secrets in Settings.</p></div> : <form className="vendor-form" onSubmit={create}>
+        <div className="form-field"><label htmlFor="invite-business">Business name *</label><input id="invite-business" required maxLength={120} value={newVendor.businessName} onChange={event => setNewVendor({ ...newVendor, businessName: event.target.value })} /></div>
+        <div className="form-field"><label htmlFor="invite-contact">Contact person *</label><input id="invite-contact" required maxLength={100} value={newVendor.contactName} onChange={event => setNewVendor({ ...newVendor, contactName: event.target.value })} /></div>
+        <div className="form-field"><label htmlFor="invite-email">Contact email *</label><input id="invite-email" type="email" required maxLength={254} value={newVendor.email} onChange={event => setNewVendor({ ...newVendor, email: event.target.value })} /></div>
+        <div className="vendor-form-row"><div className="form-field"><label htmlFor="invite-phone">Phone</label><input id="invite-phone" type="tel" maxLength={32} value={newVendor.phone} onChange={event => setNewVendor({ ...newVendor, phone: event.target.value })} /></div><div className="form-field"><label htmlFor="invite-type">Category *</label><select id="invite-type" value={newVendor.vendorType} onChange={event => setNewVendor({ ...newVendor, vendorType: event.target.value })}><option value="food">Food vendor</option><option value="product">Product vendor</option></select></div></div>
+        <div className="form-field"><label htmlFor="invite-notes">Internal notes</label><textarea id="invite-notes" maxLength={2000} value={newVendor.committeeNotes} onChange={event => setNewVendor({ ...newVendor, committeeNotes: event.target.value })} /></div>
+        {error && <div className="form-alert" role="alert">{error}</div>}
+        <div className="modal-footer"><button type="button" className="button-secondary" onClick={() => setShowForm(false)}>Cancel</button><button className="button-primary" disabled={busy}>{busy ? 'Creating…' : 'Create invitation'}</button></div>
+      </form>}</section></div>}
+  </AdminShell>
+}

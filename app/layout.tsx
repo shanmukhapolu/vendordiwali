@@ -7,8 +7,8 @@ const geist = Geist({ subsets: ['latin'], variable: '--font-geist-sans' })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono' })
 
 export const metadata: Metadata = {
-  title: 'Carmel Diwali Vendor Portal',
-  description: 'Vendor registration for the Carmel Diwali Festival of Lights.',
+  title: 'Vendor Interest | Carmel Diwali Festival of Lights',
+  description: 'Apply to be considered as a food or product vendor at the Carmel Diwali Festival of Lights.',
   generator: 'v0.app',
   icons: {
     icon: [
