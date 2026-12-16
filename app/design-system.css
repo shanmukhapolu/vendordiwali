@@ -31,7 +31,7 @@ button{cursor:pointer}
 .form-field input:focus,.form-field select:focus,.form-field textarea:focus,.reg-field input:focus,.reg-field textarea:focus,.settings-field input:focus,.settings-field textarea:focus,.admin-login input:focus{border-color:#8a6b98!important;outline:0!important;box-shadow:0 0 0 3px #53256512!important}
 .form-help,.form-field small,.reg-field small,.settings-field small{font-size:12px!important;color:#77717b!important;line-height:1.5}
 .interest-page{min-height:100svh!important;padding:0 28px!important;background:#faf9f6!important}
-.interest-wrap{width:min(100%,1320px)!important;margin:0 auto!important;padding:24px 0 44px!important}
+.interest-wrap{width:min(100%,1600px)!important;margin:0 auto!important;padding:24px 0 44px!important}
 .interest-top{min-height:54px!important;margin:0 0 28px!important;padding:0 0 17px!important;border-bottom:1px solid var(--line)!important}
 .interest-top .brand-name{font-size:19px!important}
 .interest-top .back-home{font-size:14px!important;color:#5e5662!important;font-weight:600}
@@ -61,7 +61,7 @@ button{cursor:pointer}
 .user-copy b{font-size:13px!important;max-width:150px!important}
 .user-copy small{font-size:12px!important}
 .sidebar-public{display:flex!important;align-items:center!important;gap:8px!important;padding:10px 4px!important;color:#655d68!important;font-size:13px!important}
-.admin-main{width:100%!important;min-width:0!important;max-width:1800px!important;margin:0 auto!important;padding:clamp(28px,3vw,52px)!important}
+.admin-main{width:100%!important;min-width:0!important;max-width:none!important;margin:0!important;padding:clamp(28px,3vw,52px)!important}
 .admin-page-heading{display:flex!important;align-items:flex-end!important;justify-content:space-between!important;gap:24px!important;margin:0 0 30px!important;padding:0!important}
 .admin-page-heading h1{margin:0!important;color:#28232d!important;font-size:clamp(32px,3vw,42px)!important;font-weight:750!important;letter-spacing:-1.5px!important;line-height:1.12!important}
 .admin-page-heading p{margin:9px 0 0!important;color:#746d78!important;font-size:15px!important}
