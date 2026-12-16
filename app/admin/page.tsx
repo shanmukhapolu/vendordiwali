@@ -38,6 +38,21 @@ export default function AdminPage() {
   const pending = data?.applications.filter(application => application.status === 'pending').length || 0
   const food = vendors.filter(vendor => vendor.vendorType === 'food').length
   const product = vendors.filter(vendor => vendor.vendorType === 'product').length
+  const dailyRegistrations = Array.from({ length: 7 }, (_, index) => {
+    const start = new Date()
+    start.setHours(0, 0, 0, 0)
+    start.setDate(start.getDate() - (6 - index))
+    const end = new Date(start)
+    end.setDate(end.getDate() + 1)
+    const count = vendors.filter(vendor => {
+      const date = vendor.registeredAt?.toDate?.()
+      return vendor.status === 'registered' && date && date >= start && date < end
+    }).length
+    return { label: start.toLocaleDateString(undefined, { weekday: 'short' }), count }
+  })
+  const chartMax = Math.max(1, ...dailyRegistrations.map(day => day.count))
+  const foodPercent = vendors.length ? (food / vendors.length) * 100 : 0
+  const productPercent = vendors.length ? (product / vendors.length) * 100 : 0
 
   function exportVendors() {
     if (!data?.vendors.length) return
@@ -60,6 +75,20 @@ export default function AdminPage() {
       <Stat icon={ClipboardList} label="Pending applications" value={isLoading ? '—' : String(pending)} accent />
     </div>
     {error && <div className="admin-alert" role="alert">Could not load committee records. Confirm Firestore setup and that your account has the admin claim.</div>}
+    <div className="dashboard-charts">
+      <section className="admin-panel">
+        <div className="panel-heading"><div><h2>Registrations this week</h2><p>Completed vendor registrations over the last seven days</p></div><span className="chart-period">LAST 7 DAYS</span></div>
+        {isLoading ? <div className="admin-empty">Loading registration activity…</div> : registered === 0 || dailyRegistrations.every(day => day.count === 0) ? <div className="chart-empty">No registrations recorded this week yet.</div> : <div className="chart-bars" aria-label="Daily registrations for the last seven days">{dailyRegistrations.map(day => <div className="chart-day" key={day.label}><div className="chart-bar-track"><span className="chart-bar" style={{ height: `${Math.max(day.count ? 8 : 3, (day.count / chartMax) * 100)}%` }} title={`${day.count} registrations`} /></div><b>{day.count}</b><small>{day.label}</small></div>)}</div>}
+      </section>
+      <section className="admin-panel">
+        <div className="panel-heading"><div><h2>Vendor mix</h2><p>Food and product vendors across all records</p></div></div>
+        <div className="category-chart">
+          <div className="category-chart-total"><strong>{isLoading ? '—' : vendors.length}</strong><span>total vendors</span></div>
+          <div className="category-track" aria-label={`${food} food vendors and ${product} product vendors`}><span className="food-segment" style={{ width: `${foodPercent}%` }} /><span className="product-segment" style={{ width: `${productPercent}%` }} /></div>
+          <div className="category-legend"><div><span><i className="legend-dot" /> Food vendors</span><b>{food}</b></div><div><span><i className="legend-dot orange" /> Product vendors</span><b>{product}</b></div></div>
+        </div>
+      </section>
+    </div>
     <div className="admin-dashboard-grid">
       <section className="admin-panel"><div className="panel-heading"><div><h2>Registration overview</h2><p>Current vendor records from Firestore</p></div><button type="button" className="panel-link dashboard-export" onClick={exportVendors} disabled={!vendors.length}><Download size={14} /> Export CSV</button></div>
         {isLoading ? <div className="admin-empty">Loading current records…</div> : vendors.length === 0 ? <div className="admin-empty"><h3>No vendors yet</h3><p>Vendor records will appear here when created by the committee or from an approved application.</p></div> : <dl className="overview-list"><div><dt>Food vendors</dt><dd>{food}</dd></div><div><dt>Product vendors</dt><dd>{product}</dd></div><div><dt>Invited, not yet registered</dt><dd>{invited}</dd></div><div><dt>Registrations submitted</dt><dd>{registered}</dd></div><div><dt>Applications awaiting review</dt><dd>{pending}</dd></div></dl>}
