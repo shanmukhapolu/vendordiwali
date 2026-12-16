@@ -1,13 +1,18 @@
 'use client'
 
 import Link from 'next/link'
-import { FormEvent, useState } from 'react'
+import { FormEvent, useEffect, useState } from 'react'
 import { addDoc, collection, serverTimestamp } from 'firebase/firestore'
 import { ArrowLeft, Check, Flower2 } from 'lucide-react'
 import { db } from '@/lib/firebase'
 
 export default function InterestPage() {
+  const [vendorType, setVendorType] = useState('')
   const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    const requestedType = new URLSearchParams(window.location.search).get('type')
+    if (requestedType === 'food' || requestedType === 'product') setVendorType(requestedType)
+  }, [])
   const [sent, setSent] = useState(false)
   const [error, setError] = useState('')
 
@@ -51,7 +56,7 @@ export default function InterestPage() {
           <div className="form-field"><label htmlFor="email">Email address *</label><input id="email" name="email" type="email" required maxLength={254} autoComplete="email" /></div>
           <div className="form-field"><label htmlFor="phone">Phone number</label><input id="phone" name="phone" type="tel" maxLength={32} autoComplete="tel" /></div>
           <div className="form-field"><label htmlFor="website">Website or social link</label><input id="website" name="website" type="url" maxLength={300} placeholder="https://" /></div>
-          <div className="form-field"><label htmlFor="vendorType">Vendor category *</label><select id="vendorType" name="vendorType" required defaultValue=""><option value="" disabled>Select a category</option><option value="food">Food vendor</option><option value="product">Product vendor</option></select></div>
+          <div className="form-field"><label htmlFor="vendorType">Vendor category *</label><select id="vendorType" name="vendorType" required value={vendorType} onChange={e=>setVendorType(e.target.value)}><option value="" disabled>Select a category</option><option value="food">Food vendor</option><option value="product">Product vendor</option></select></div>
           <div className="form-field full"><label htmlFor="description">Tell us about your business *</label><textarea id="description" name="description" required minLength={15} maxLength={1500} placeholder="What do you make, serve, or do?"/><span className="form-help">A short introduction (15–1,500 characters).</span></div>
           <div className="form-field full"><label htmlFor="offerings">What would you like to offer at the festival? *</label><textarea id="offerings" name="offerings" required minLength={5} maxLength={1500} placeholder="Food vendors: share an early idea of your menu. Product vendors: describe your products."/></div>
           <div className="form-field full"><label htmlFor="comments">Anything else the committee should know?</label><textarea id="comments" name="comments" maxLength={1000}/></div>

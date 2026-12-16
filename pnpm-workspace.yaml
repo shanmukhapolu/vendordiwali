@@ -1,3 +1,6 @@
+packages:
+  - functions
+
 pmOnFail: ignore
 
 minimumReleaseAgeExclude:
@@ -5,5 +8,5 @@ minimumReleaseAgeExclude:
   - next
 
 allowBuilds:
-  '@firebase/util': set this to true or false
-  protobufjs: set this to true or false
+  '@firebase/util': false
+  protobufjs: false

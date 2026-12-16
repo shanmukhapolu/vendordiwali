@@ -49,6 +49,11 @@ service cloud.firestore {
       allow read, write: if isCommittee();
     }
 
+    match /contracts/{contractId} {
+      allow read: if isCommittee();
+      allow write: if false;
+    }
+
     match /activityLogs/{logId} {
       allow read: if isCommittee();
       allow write: if false;

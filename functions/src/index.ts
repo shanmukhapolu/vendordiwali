@@ -51,6 +51,34 @@ export const createInvitation = onCall(async request => {
   return { vendorId: vendorRef.id, url: `https://vendordiwali.web.app/register/${invitation.token}`, expiresAt: expiresAt.toDate().toISOString() }
 })
 
+export const regenerateInvitation = onCall({}, async request => {
+  const uid = adminOnly(request)
+  const vendorId = text(request.data?.vendorId, 'Vendor ID', 128)
+  const vendorRef = db.collection('vendors').doc(vendorId)
+  const vendorSnapshot = await vendorRef.get()
+  if (!vendorSnapshot.exists) throw new HttpsError('not-found', 'Vendor was not found.')
+  if (vendorSnapshot.get('status') === 'registered') throw new HttpsError('failed-precondition', 'Registered vendors do not need a replacement link.')
+  const previousRef = vendorSnapshot.get('invitationId') ? db.collection('invitations').doc(vendorSnapshot.get('invitationId')) : null
+  const invitation = newInvite()
+  const invitationRef = db.collection('invitations').doc(invitation.id)
+  const config = await db.doc('settings/invitations').get()
+  const days = Math.max(1, Math.min(365, Number(config.get('defaultExpirationDays') || 30)))
+  const expiresAt = Timestamp.fromMillis(Date.now() + days * 86_400_000)
+  await db.runTransaction(async tx => {
+    const currentVendor = await tx.get(vendorRef)
+    if (!currentVendor.exists || currentVendor.get('status') === 'registered') throw new HttpsError('failed-precondition', 'This vendor can no longer be invited.')
+    if (currentVendor.get('invitationId') !== vendorSnapshot.get('invitationId')) throw new HttpsError('aborted', 'The invitation changed. Refresh and try again.')
+    if (previousRef) {
+      const previous = await tx.get(previousRef)
+      if (previous.exists && previous.get('status') === 'active') tx.update(previousRef, { status: 'revoked', revokedAt: FieldValue.serverTimestamp(), revokedBy: uid })
+    }
+    tx.create(invitationRef, makeInvitation({ email: String(currentVendor.get('contactEmail')).toLowerCase(), vendorId, id: invitation.id, hash: inviteHash(invitation.token), createdBy: uid, expiresAt }))
+    tx.update(vendorRef, { invitationId: invitation.id, updatedAt: FieldValue.serverTimestamp() })
+    tx.create(db.collection('activityLogs').doc(), { type: 'invitation_regenerated', vendorId, actorId: uid, createdAt: FieldValue.serverTimestamp() })
+  })
+  return { url: `https://vendordiwali.web.app/register/${invitation.token}`, expiresAt: expiresAt.toDate().toISOString() }
+})
+
 export const validateInvitation = onCall({}, async request => {
   const token = text(request.data?.token, 'Invitation token', 128, 32)
   const snapshot = await db.collection('invitations').where('tokenHash', '==', inviteHash(token)).limit(1).get()
@@ -135,7 +163,36 @@ export const submitRegistration = onCall({}, async request => {
     if (!contract.text || !contract.version) throw new HttpsError('failed-precondition', 'The committee has not configured the contract yet.')
     const initials = agreement.initials && typeof agreement.initials === 'object' ? agreement.initials as Record<string,unknown> : {}
     for (const provision of provisions) if (typeof initials[provision.id] !== 'string' || !(initials[provision.id] as string).trim()) throw new HttpsError('failed-precondition', 'Initial every required agreement provision.')
-    if (typeof registration.businessName !== 'string' || registration.businessName.trim().length < 1 || registration.businessName.length > 120) throw new HttpsError('invalid-argument', 'Business name is required.')
+    const vendorType = vendor.get('vendorType')
+    const commonFields = ['businessName', 'contactName', 'contactEmail', 'vendorType', 'businessAddress', 'phone', 'website', 'socialLinks', 'description', 'operations']
+    const categoryFields = vendorType === 'food'
+      ? ['menuItems', 'menu', 'beverages', 'dietary', 'foodPreparation', 'equipment', 'electricity', 'water']
+      : ['products', 'categories', 'merchandise', 'displayRequirements']
+    if (Object.keys(registration).some(key => ![...commonFields, ...categoryFields].includes(key))) throw new HttpsError('invalid-argument', 'Registration contains unsupported fields.')
+    if (registration.vendorType !== vendorType || String(registration.contactEmail || '').toLowerCase() !== email) throw new HttpsError('invalid-argument', 'Registration identity does not match this invitation.')
+    for (const key of ['businessName', 'contactName', 'businessAddress', 'description']) {
+      const limit = key === 'description' ? 1200 : key === 'businessAddress' ? 250 : 120
+      const min = key === 'description' ? 10 : 1
+      text(registration[key], key, limit, min)
+    }
+    if (registration.phone !== undefined && (typeof registration.phone !== 'string' || registration.phone.length > 32)) throw new HttpsError('invalid-argument', 'Phone number is invalid.')
+    for (const key of [...categoryFields, 'website', 'socialLinks', 'operations']) {
+      if (key === 'menuItems') continue
+      if (registration[key] !== undefined && (typeof registration[key] !== 'string' || registration[key].length > 1500)) throw new HttpsError('invalid-argument', `${key} is invalid.`)
+    }
+    if (vendorType === 'food') {
+      if (!Array.isArray(registration.menuItems) || registration.menuItems.length < 1 || registration.menuItems.length > 50) throw new HttpsError('invalid-argument', 'Add at least one menu item.')
+      for (const item of registration.menuItems) {
+        if (!item || typeof item !== 'object') throw new HttpsError('invalid-argument', 'Menu item is invalid.')
+        text(item.name, 'Menu item name', 120)
+        text(item.description, 'Menu item description', 500, 1)
+        if (item.price !== undefined && (typeof item.price !== 'string' || item.price.length > 30)) throw new HttpsError('invalid-argument', 'Menu item price is invalid.')
+      }
+    } else if (vendorType === 'product') {
+      text(registration.products, 'Product description', 1500, 5)
+    } else {
+      throw new HttpsError('failed-precondition', 'Vendor category is invalid.')
+    }
     const now = FieldValue.serverTimestamp()
     tx.create(contractRef, {
       vendorId: vendorRef.id, contractVersion: String(contract.version), contractTitle: String(contract.title || 'Vendor agreement'), contractTextSnapshot: String(contract.text),
