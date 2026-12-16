@@ -76,6 +76,13 @@ export default function AdminPage() {
           <Stat icon={UserRoundCheck} label="Registered" value={isLoading ? '—' : String(registered)} />
           <Stat icon={ClipboardList} label="Pending applications" value={isLoading ? '—' : String(pending)} accent />
         </div>
+        <section className="admin-panel dashboard-shortcuts dashboard-shortcuts-top"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common committee tasks</p></div></div><div className="quick-actions">
+            <Link href="/admin/vendors?invite=1"><span><b>Invite a vendor</b><small>Create a private registration invitation</small></span><ArrowRight size={16} /></Link>
+            <Link href="/admin/approvals"><span><b>Review applications</b><small>{pending} awaiting committee review</small></span><ArrowRight size={16} /></Link>
+            <Link href="/admin/vendors"><span><b>View all vendors</b><small>Search and manage vendor records</small></span><ArrowRight size={16} /></Link>
+            <Link href="/admin/settings"><span><b>Event settings</b><small>Update event details and registration rules</small></span><ArrowRight size={16} /></Link>
+          </div></section>
+
         {error && <div className="admin-alert" role="alert">Could not load committee records. Confirm Firestore setup and that your account has administrator access.</div>}
         <div className="dashboard-charts">
           <section className="admin-panel dashboard-registration-panel">
@@ -96,12 +103,7 @@ export default function AdminPage() {
             <div className="panel-heading"><div><h2>Registration overview</h2><p>Current vendor records from Firestore</p></div><button type="button" className="panel-link dashboard-export" onClick={exportVendors} disabled={!vendors.length}><Download size={15} /> Export CSV</button></div>
             {isLoading ? <div className="admin-empty">Loading current records…</div> : vendors.length === 0 ? <div className="admin-empty"><h3>No vendors yet</h3><p>Vendor records will appear here when created by the committee or from an approved application.</p></div> : <dl className="overview-list"><div><dt>Food vendors</dt><dd>{food}</dd></div><div><dt>Product vendors</dt><dd>{product}</dd></div><div><dt>Invited, not yet registered</dt><dd>{invited}</dd></div><div><dt>Registrations submitted</dt><dd>{registered}</dd></div><div><dt>Applications awaiting review</dt><dd>{pending}</dd></div></dl>}
           </section>
-          <section className="admin-panel dashboard-shortcuts"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common committee tasks</p></div></div><div className="quick-actions">
-            <Link href="/admin/vendors?invite=1"><span><b>Invite a vendor</b><small>Create a private registration invitation</small></span><ArrowRight size={16} /></Link>
-            <Link href="/admin/approvals"><span><b>Review applications</b><small>{pending} awaiting committee review</small></span><ArrowRight size={16} /></Link>
-            <Link href="/admin/vendors"><span><b>View all vendors</b><small>Search and manage vendor records</small></span><ArrowRight size={16} /></Link>
-            <Link href="/admin/settings"><span><b>Event settings</b><small>Update event details and registration rules</small></span><ArrowRight size={16} /></Link>
-          </div></section>
+          
         </div>
       </div>
       <aside className="admin-panel dashboard-activity-rail">

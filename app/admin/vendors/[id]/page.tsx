@@ -2,14 +2,14 @@
 
 import Link from 'next/link'
 import useSWR from 'swr'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 import { FormEvent, useState } from 'react'
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
-import { ArrowLeft, Clock3, ExternalLink, FileText } from 'lucide-react'
+import { ArrowLeft, Clock3, ExternalLink, FileText, Trash2, Copy } from 'lucide-react'
 import { AdminShell } from '@/components/admin-shell'
 import { db } from '@/lib/firebase'
-import { regenerateVendorInvitation, revokeVendorInvitation, setVendorPaymentVerification } from '@/lib/portal-data'
+import { deleteVendorCompletely, regenerateVendorInvitation, revokeVendorInvitation, setVendorPaymentVerification } from '@/lib/portal-data'
 import './profile.css'
 
 type Vendor = Record<string, unknown> & {
@@ -25,7 +25,7 @@ type Vendor = Record<string, unknown> & {
   createdAt?: { toDate?: () => Date }
   registeredAt?: { toDate?: () => Date }
 }
-type Detail = { vendor: Vendor; contract: Record<string, unknown> | null; invitation: Record<string, unknown> | null; activity: Record<string, unknown>[]; settings: Record<string, unknown> }
+type Detail = { vendor: Vendor; contract: Record<string, unknown> | null; invitation: Record<string, unknown> | null; invitationUrl: string; invitationOpens: Record<string, unknown>[]; activity: Record<string, unknown>[]; settings: Record<string, unknown> }
 const dateLabel = (value: unknown) => value && typeof value === 'object' && 'toDate' in value ? (value as { toDate: () => Date }).toDate().toLocaleString() : 'Not recorded'
 const textLabel = (value: unknown) => typeof value === 'string' && value.trim() ? value : '—'
 const displayValue = (value: unknown) => typeof value === 'string' || typeof value === 'number' ? String(value) : '—'
@@ -33,16 +33,20 @@ const fetchVendor = async (vendorId: string): Promise<Detail> => {
   const snapshot = await getDoc(doc(db, 'vendors', vendorId))
   if (!snapshot.exists()) throw new Error('Vendor record was not found.')
   const vendor = snapshot.data() as Vendor
-  const [contractSnapshot, invitationSnapshot, activitySnapshot, settingsSnapshot] = await Promise.all([
+  const [contractSnapshot, invitationSnapshot, activitySnapshot, settingsSnapshot, secretSnapshot, openSnapshot] = await Promise.all([
     vendor.contractId ? getDoc(doc(db, 'contracts', vendor.contractId)) : Promise.resolve(null),
     vendor.invitationId ? getDoc(doc(db, 'invitations', vendor.invitationId)) : Promise.resolve(null),
     getDocs(query(collection(db, 'activityLogs'), where('vendorId', '==', vendorId))),
     getDoc(doc(db, 'settings', 'public')),
+    getDoc(doc(db, 'invitationSecrets', vendorId)),
+    getDocs(query(collection(db, 'invitationOpens'), where('vendorId', '==', vendorId))),
   ])
   return {
     vendor,
     contract: contractSnapshot?.exists() ? contractSnapshot.data() : null,
     invitation: invitationSnapshot?.exists() ? invitationSnapshot.data() : null,
+    invitationUrl: secretSnapshot.exists() ? String(secretSnapshot.data().url || '') : '',
+    invitationOpens: openSnapshot.docs.map(item => item.data()).sort((a,b)=>(b.openedAt?.toMillis?.()||0)-(a.openedAt?.toMillis?.()||0)),
     activity: activitySnapshot.docs.map(item => item.data()).sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0)),
     settings: settingsSnapshot.exists() ? settingsSnapshot.data() : {},
   }
@@ -50,17 +54,37 @@ const fetchVendor = async (vendorId: string): Promise<Detail> => {
 
 export default function VendorProfilePage() {
   const { id } = useParams<{ id: string }>()
+  const router = useRouter()
   const { data, error, isLoading, mutate } = useSWR(id ? ['vendor-profile', id] : null, ([, vendorId]) => fetchVendor(String(vendorId)))
   const [actionError, setActionError] = useState('')
   const [actionMessage, setActionMessage] = useState('')
   const [newLink, setNewLink] = useState('')
   const [verificationNote, setVerificationNote] = useState('')
   const [busy, setBusy] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
+  const [deleteConfirm, setDeleteConfirm] = useState('')
+  const [deleting, setDeleting] = useState(false)
   const vendor = data?.vendor
   const registration = vendor?.registrationData || {}
   const payment = vendor?.paymentData || {}
   const contract = data?.contract
   const type = vendor?.vendorType === 'food' ? 'Food vendor' : vendor?.vendorType === 'product' ? 'Product vendor' : 'Vendor'
+
+
+  async function deleteVendor() {
+    if (!vendor || deleteConfirm.trim() !== String(vendor.businessName || '')) return
+    setDeleting(true)
+    setActionError('')
+    try {
+      await deleteVendorCompletely(id)
+      router.push('/admin/vendors')
+      router.refresh()
+    } catch (cause) {
+      setActionError(cause instanceof Error ? cause.message : 'Unable to completely delete this vendor.')
+      setDeleting(false)
+      setDeleteOpen(false)
+    }
+  }
 
   async function regenerateInvitation() {
     if (!vendor) return
@@ -192,7 +216,7 @@ export default function VendorProfilePage() {
     }
   }
 
-  return <AdminShell title={isLoading ? 'Vendor profile' : textLabel(vendor?.businessName)} subtitle={`${type} · ${vendor?.status || 'Status unavailable'}`} action={<Link className="button-secondary" href="/admin/vendors"><ArrowLeft size={14} /> Vendor directory</Link>}>
+  return <AdminShell title={isLoading ? 'Vendor profile' : textLabel(vendor?.businessName)} subtitle={`${type} · ${vendor?.status || 'Status unavailable'}`} action={<div className="profile-header-actions"><Link className="button-secondary" href="/admin/vendors"><ArrowLeft size={14} /> Vendor directory</Link>{vendor && <button type="button" className="button-danger" onClick={()=>{setDeleteConfirm("");setDeleteOpen(true)}}><Trash2 size={15}/> Delete vendor</button>}</div>}>
     {(error || actionError) && <div className="admin-alert" role="alert">{actionError || error?.message || 'Unable to load vendor profile.'}</div>}
     {actionMessage && <div className="profile-message" role="status">{actionMessage}</div>}
     {newLink && <div className="profile-message profile-link-message"><span>{newLink}</span><button type="button" className="button-secondary" onClick={() => navigator.clipboard.writeText(newLink)}>Copy link</button></div>}
@@ -202,9 +226,9 @@ export default function VendorProfilePage() {
           <DetailRow label="Business name" value={textLabel(vendor.businessName)} /><DetailRow label="Contact person" value={textLabel(vendor.contactName)} /><DetailRow label="Email" value={textLabel(vendor.contactEmail)} /><DetailRow label="Phone" value={textLabel(vendor.phone)} /><DetailRow label="Category" value={type} /><DetailRow label="Status" value={textLabel(vendor.status)} /><DetailRow label="Created" value={dateLabel(vendor.createdAt)} /><DetailRow label="Registered" value={dateLabel(vendor.registeredAt)} /><DetailRow label="Registration email" value={textLabel(vendor.registrationEmailStatus)} /><DetailRow label="Registration email sent" value={dateLabel(vendor.registrationEmailSentAt)} />
         </dl></section>
         <section className="admin-panel profile-panel"><div className="panel-heading"><div><h2>Invitation</h2><p>Private registration access</p></div></div>
-          {data?.invitation ? <dl className="profile-details"><DetailRow label="Status" value={textLabel(data.invitation.status)} /><DetailRow label="Created" value={dateLabel(data.invitation.createdAt)} /><DetailRow label="Expires" value={dateLabel(data.invitation.expiresAt)} /><DetailRow label="Used" value={dateLabel(data.invitation.usedAt)} /><DetailRow label="Email delivery" value={textLabel(data.invitation.emailStatus)} /><DetailRow label="Email sent" value={dateLabel(data.invitation.emailSentAt)} /></dl> : <div className="profile-pending">No invitation record found.</div>}
+          {data?.invitation ? <><dl className="profile-details"><DetailRow label="Status" value={textLabel(data.invitation.status)} /><DetailRow label="Created" value={dateLabel(data.invitation.createdAt)} /><DetailRow label="Expires" value={dateLabel(data.invitation.expiresAt)} /><DetailRow label="Used" value={dateLabel(data.invitation.usedAt)} /></dl><div className="invitation-open-summary"><div><small>Link opens</small><strong>{data.invitationOpens.length}</strong></div><div><small>Last opened</small><strong>{data.invitationOpens.length ? dateLabel(data.invitationOpens[0].openedAt) : 'Not opened'}</strong></div></div>{data.invitationUrl && data.invitation.status === 'active' && <div className="profile-invitation-url"><code>{data.invitationUrl}</code><button type="button" className="button-secondary" onClick={async()=>{try{await navigator.clipboard.writeText(data.invitationUrl);setActionMessage('Current registration link copied.')}catch{setActionError('Clipboard access was denied.')}}}><Copy size={14}/> Copy link</button></div>}</> : <div className="profile-pending">No invitation record found.</div>}
           {vendor.status !== 'registered' && <div className="profile-actions"><button className="button-secondary" type="button" disabled={busy} onClick={regenerateInvitation}>Generate replacement link</button>{data?.invitation?.status === 'active' && <button className="text-button danger-action" type="button" disabled={busy} onClick={revokeInvitation}>Revoke invitation</button>}</div>}
-          <p className="directory-note">Invitation tokens are stored as hashes and cannot be reversed. Copy the private link from the invitation dialog and send it manually to the invited vendor.</p>
+          <p className="directory-note">Link opens are recorded when the registration page loads. This measures page visits, not unique people or completed reads.</p>
         </section>
       </div>
 
@@ -236,9 +260,10 @@ export default function VendorProfilePage() {
       </section>
 
       <section className="admin-panel profile-panel"><div className="panel-heading"><div><h2>Activity history</h2><p>Recorded committee and vendor events</p></div></div>
-        {data?.activity.length ? data.activity.map((event, index) => <div className="activity-row" key={`${String(event.type)}-${index}`}><span className="activity-row-copy"><b>{String(event.type || 'Vendor activity').replaceAll('_', ' ')}</b><small>{dateLabel(event.createdAt)}{typeof event.actorId === 'string' ? ` · ${event.actorId}` : ''}</small></span></div>) : <div className="profile-pending">No activity has been recorded yet.</div>}
+        {data?.activity.length || data?.invitationOpens.length ? <>{data.activity.map((event, index) => <div className="activity-row" key={`event-${String(event.type)}-${index}`}><span className="activity-row-copy"><b>{String(event.type || 'Vendor activity').replaceAll('_', ' ')}</b><small>{dateLabel(event.createdAt)}{typeof event.actorId === 'string' ? ` · ${event.actorId}` : ''}</small></span></div>)}{data.invitationOpens.map((event,index)=><div className="activity-row" key={`open-${index}`}><span className="activity-row-copy"><b>Invitation link opened</b><small>{dateLabel(event.openedAt)}</small></span></div>)}</> : <div className="profile-pending">No activity has been recorded yet.</div>}
       </section>
     </>}
+    {deleteOpen && vendor && <div className="modal-backdrop" role="presentation"><section className="delete-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-vendor-title" aria-describedby="delete-vendor-description"><h2 id="delete-vendor-title">Delete {String(vendor.businessName || 'this vendor')}?</h2><p id="delete-vendor-description">This permanently deletes the vendor record, every invitation for this vendor, the saved registration link, contract and signature, submitted application, payment information, invitation-open history, and associated activity records from Firestore. This cannot be undone.</p><div className="form-field"><label htmlFor="delete-vendor-confirm">Type <b>{String(vendor.businessName || '')}</b> to confirm</label><input id="delete-vendor-confirm" autoComplete="off" value={deleteConfirm} onChange={event=>setDeleteConfirm(event.target.value)}/></div>{actionError&&<div className="form-alert" role="alert">{actionError}</div>}<div className="modal-footer"><button type="button" className="button-secondary" disabled={deleting} onClick={()=>setDeleteOpen(false)}>Cancel</button><button type="button" className="button-danger" disabled={deleting||deleteConfirm.trim()!==String(vendor.businessName||'')} onClick={deleteVendor}>{deleting?'Deleting…':'Permanently delete vendor'}</button></div></section></div>}
   </AdminShell>
 }
 

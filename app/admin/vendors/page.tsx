@@ -4,19 +4,20 @@ import Link from 'next/link'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { collection, getDocs } from 'firebase/firestore'
-import { Copy, Plus, Search, Store, X } from 'lucide-react'
+import { Check, Copy, Plus, Search, Store, X } from 'lucide-react'
 import { AdminShell } from '@/components/admin-shell'
 import { db } from '@/lib/firebase'
 import { createVendorInvitation, regenerateVendorInvitation, revokeVendorInvitation } from '@/lib/portal-data'
 import './vendors.css'
 
-type Vendor = { id: string; businessName?: string; contactName?: string; contactEmail?: string; vendorType?: string; status?: string; invitationId?: string; createdAt?: { toDate?: () => Date }; registeredAt?: { toDate?: () => Date } }
+type Vendor = { id: string; businessName?: string; contactName?: string; contactEmail?: string; vendorType?: string; status?: string; invitationId?: string; registrationUrl?: string; createdAt?: { toDate?: () => Date }; registeredAt?: { toDate?: () => Date } }
 type InviteResult = { vendorId: string; url: string; expiresAt: string }
 type SortKey = 'businessName' | 'contactName' | 'contactEmail' | 'vendorType' | 'status' | 'createdAt'
 const pageSize = 15
 const fetchVendors = async () => {
-  const snapshot = await getDocs(collection(db, 'vendors'))
-  return snapshot.docs.map(item => ({ id: item.id, ...item.data() } as Vendor))
+  const [snapshot, secretSnapshot] = await Promise.all([getDocs(collection(db, 'vendors')), getDocs(collection(db, 'invitationSecrets'))])
+  const links = new Map(secretSnapshot.docs.map(item => [item.id, String(item.data().url || '')]))
+  return snapshot.docs.map(item => ({ id: item.id, ...item.data(), registrationUrl: links.get(item.id) || '' } as Vendor))
 }
 const dateValue = (value?: { toDate?: () => Date }) => value?.toDate?.().getTime() || 0
 const csvCell = (value: unknown) => {
@@ -38,6 +39,7 @@ export default function VendorsPage() {
   const [error, setError] = useState('')
   const [link, setLink] = useState('')
   const [linkVendorId, setLinkVendorId] = useState('')
+  const [copiedVendorId, setCopiedVendorId] = useState('')
   const [emailSent, setEmailSent] = useState(false)
   const [emailBusy, setEmailBusy] = useState(false)
   const [emailError, setEmailError] = useState('')
@@ -146,14 +148,14 @@ export default function VendorsPage() {
     {(error || loadError) && <div className="admin-alert" role="alert">{error || 'Unable to load vendor records. Check Firestore and administrator permissions.'}</div>}
     {notice && <div className="directory-notice" role="status">{notice}</div>}
     <section className="directory-panel"><div className="directory-panel-heading"><div className="directory-count">{isLoading ? 'Loading vendors…' : `${filtered.length} ${filtered.length === 1 ? 'vendor' : 'vendors'}`}</div><button type="button" className="button-secondary" disabled={filtered.length === 0} onClick={exportCsv}>Export filtered CSV</button></div>
-      <div className="table-scroll"><table className="vendor-table"><thead><tr>{([['businessName', 'BUSINESS'], ['contactName', 'CONTACT'], ['contactEmail', 'EMAIL'], ['vendorType', 'CATEGORY'], ['status', 'STATUS'], ['createdAt', 'INVITED']] as [SortKey, string][]).map(([key, label]) => <th key={key}><button type="button" onClick={() => changeSort(key)} aria-label={`Sort by ${label.toLowerCase()}`}>{label}{sortKey === key ? ascending ? ' ↑' : ' ↓' : ''}</button></th>)}<th>REGISTERED</th><th>ACTIONS</th></tr></thead><tbody>
-        {visible.map(vendor => <tr key={vendor.id}><td><Link className="vendor-name-link" href={`/admin/vendors/${vendor.id}`}>{vendor.businessName || 'Unnamed business'}</Link></td><td>{vendor.contactName || '—'}</td><td>{vendor.contactEmail || '—'}</td><td><span className="category-label">{vendor.vendorType === 'food' ? 'Food vendor' : vendor.vendorType === 'product' ? 'Product vendor' : '—'}</span></td><td><span className={`status-label ${vendor.status === 'registered' ? 'registered' : ''}`}>{vendor.status || '—'}</span></td><td>{vendor.createdAt?.toDate?.().toLocaleDateString() || '—'}</td><td>{vendor.registeredAt?.toDate?.().toLocaleDateString() || '—'}</td><td><div className="row-actions">{vendor.status !== 'registered' && <button type="button" disabled={busy} onClick={() => regenerate(vendor.id)}>New link</button>}{vendor.status === 'invited' && vendor.invitationId && <button type="button" className="danger-action" disabled={busy} onClick={() => revoke(vendor.invitationId!)}>Revoke</button>}</div></td></tr>)}
+      <div className="table-scroll"><table className="vendor-table"><thead><tr>{([['businessName', 'BUSINESS'], ['contactName', 'CONTACT'], ['contactEmail', 'EMAIL'], ['vendorType', 'CATEGORY'], ['status', 'STATUS'], ['createdAt', 'INVITED']] as [SortKey, string][]).map(([key, label]) => <th key={key}><button type="button" onClick={() => changeSort(key)} aria-label={`Sort by ${label.toLowerCase()}`}>{label}{sortKey === key ? ascending ? ' ↑' : ' ↓' : ''}</button></th>)}<th>REGISTERED</th><th>INVITATION LINK</th><th>ACTIONS</th></tr></thead><tbody>
+        {visible.map(vendor => <tr key={vendor.id}><td><Link className="vendor-name-link" href={`/admin/vendors/${vendor.id}`}>{vendor.businessName || 'Unnamed business'}</Link></td><td>{vendor.contactName || '—'}</td><td>{vendor.contactEmail || '—'}</td><td><span className="category-label">{vendor.vendorType === 'food' ? 'Food vendor' : vendor.vendorType === 'product' ? 'Product vendor' : '—'}</span></td><td><span className={`status-label ${vendor.status === 'registered' ? 'registered' : ''}`}>{vendor.status || '—'}</span></td><td>{vendor.createdAt?.toDate?.().toLocaleDateString() || '—'}</td><td>{vendor.registeredAt?.toDate?.().toLocaleDateString() || '—'}</td><td><div className="invitation-link-cell">{vendor.status === 'invited' && vendor.registrationUrl ? <><span>Active</span><button type="button" className="invitation-copy-button" aria-label={`Copy registration link for ${vendor.businessName || 'vendor'}`} title="Copy registration link" onClick={async()=>{try{await navigator.clipboard.writeText(vendor.registrationUrl!);setCopiedVendorId(vendor.id);setNotice('Registration link copied.')}catch{setNotice('Clipboard access was denied. Open the vendor profile to copy the link.')}}}>{copiedVendorId === vendor.id ? <Check size={15}/> : <Copy size={15}/>}</button></> : vendor.status === 'invited' ? <span>Link unavailable</span> : '—'}</div></td><td><div className="row-actions">{vendor.status !== 'registered' && <button type="button" disabled={busy} onClick={() => regenerate(vendor.id)}>New link</button>}{vendor.status === 'invited' && vendor.invitationId && <button type="button" className="danger-action" disabled={busy} onClick={() => revoke(vendor.invitationId!)}>Revoke</button>}</div></td></tr>)}
         </tbody></table></div>
       {!isLoading && filtered.length === 0 && <div className="admin-empty"><div className="empty-mark"><Store size={19} /></div><h3>{queryText || statusFilter !== 'all' || typeFilter !== 'all' ? 'No matches' : 'No vendor records'}</h3><p>{queryText || statusFilter !== 'all' || typeFilter !== 'all' ? 'Try a different search or filter.' : 'Create a vendor invitation to get started.'}</p></div>}
       {!isLoading && filtered.length > 0 && <div className="directory-pagination"><span>Page {visiblePage} of {pageCount}</span><div><button type="button" className="button-secondary" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Previous</button><button type="button" className="button-secondary" disabled={page >= pageCount} onClick={() => setPage(value => Math.min(pageCount, value + 1))}>Next</button></div></div>}
     </section>
     <p className="directory-note">Invitation links are private, expire automatically, and can be used once. If a link is lost, generate a replacement; the previous link will be revoked.</p>
-    {showForm && <div className="modal-backdrop" role="presentation"><section className="vendor-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-modal-title"><div className="modal-heading"><div><div className="eyebrow">COMMITTEE WORKSPACE</div><h2 id="vendor-modal-title">{link ? 'Invitation link ready' : 'Add a vendor'}</h2></div><button className="icon-button" type="button" aria-label="Close dialog" onClick={() => { setShowForm(false); setLink('') }}><X size={17} /></button></div>
+    {showForm && <div className="modal-backdrop" role="presentation"><section className="vendor-modal" role="dialog" aria-modal="true" aria-labelledby="vendor-modal-title"><div className="modal-heading"><div><div className="eyebrow">COMMITTEE WORKSPACE</div><h2 id="vendor-modal-title">{link ? 'Invitation link ready' : 'Invite a vendor'}</h2></div><button className="icon-button" type="button" aria-label="Close dialog" onClick={() => { setShowForm(false); setLink('') }}><X size={17} /></button></div>
       {link ? <div className="invite-success"><p>{notice || 'Share this private registration link with the invited vendor.'}</p><div className="invite-url">{link}</div><button className="button-primary" type="button" onClick={async () => { try { await navigator.clipboard.writeText(link); setNotice('Registration link copied.') } catch { setError('Clipboard access was denied. Select and copy the link manually.') } }}><Copy size={14} /> Copy registration link</button><p>Copy this private link and send it to the invited vendor using your committee email account.</p></div> : <form className="vendor-form" onSubmit={create}>
         <div className="form-field"><label htmlFor="invite-business">Business name *</label><input id="invite-business" required maxLength={120} value={newVendor.businessName} onChange={event => setNewVendor({ ...newVendor, businessName: event.target.value })} /></div>
         <div className="form-field"><label htmlFor="invite-contact">Contact person *</label><input id="invite-contact" required maxLength={100} value={newVendor.contactName} onChange={event => setNewVendor({ ...newVendor, contactName: event.target.value })} /></div>

@@ -1,7 +1,7 @@
 'use client'
 
 import {
-  Timestamp, collection, doc, getDoc, serverTimestamp, updateDoc,
+  Timestamp, collection, doc, getDoc, getDocs, query, where, serverTimestamp, updateDoc,
   writeBatch, runTransaction,
 } from 'firebase/firestore'
 import { auth, db } from '@/lib/firebase'
@@ -51,6 +51,7 @@ export async function createVendorInvitation(input: InviteInput) {
     committeeNotes: (input.committeeNotes || '').trim(), createdBy: uid,
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   })
+  batch.set(doc(db, 'invitationSecrets', vendorRef.id), { url: registrationUrl(token), tokenHash, vendorId: vendorRef.id, createdAt: serverTimestamp() })
   batch.set(inviteRef, {
     invitationId: tokenHash, tokenHash, vendorId: vendorRef.id,
     businessName: input.businessName.trim(), contactName: input.contactName.trim(),
@@ -81,6 +82,7 @@ export async function regenerateVendorInvitation(vendorId: string) {
     const old = await getDoc(oldRef)
     if (old.exists() && old.data().status === 'active') batch.update(oldRef, { status: 'revoked', revokedAt: serverTimestamp(), revokedBy: uid })
   }
+  batch.set(doc(db, 'invitationSecrets', vendorId), { url: registrationUrl(token), tokenHash, vendorId, createdAt: serverTimestamp() })
   batch.set(newRef, {
     invitationId: tokenHash, tokenHash, vendorId, businessName: vendor.businessName || '',
     contactName: vendor.contactName || '', recipientEmail: String(vendor.contactEmail || '').toLowerCase(),
@@ -126,6 +128,7 @@ export async function approveVendorApplication(applicationId: string) {
     interestApplicationId: applicationId, businessDescription: String(a.description || ''),
     expectedOfferings: String(a.offerings || ''),
   })
+  batch.set(doc(db, 'invitationSecrets', vendorRef.id), { url: registrationUrl(token), tokenHash, vendorId: vendorRef.id, createdAt: serverTimestamp() })
   batch.set(invitationRef, {
     invitationId: tokenHash, tokenHash, vendorId: vendorRef.id, businessName: input.businessName,
     contactName: input.contactName, recipientEmail: input.email, phone: input.phone || '',
@@ -229,6 +232,33 @@ export async function setCommitteeAccess(uid: string, enabled: boolean) {
   const batch = writeBatch(db)
   logEvent(batch, { type: enabled ? 'committee_access_granted' : 'committee_access_removed', targetUid: uid })
   await batch.commit()
+}
+
+
+export async function deleteVendorCompletely(vendorId: string) {
+  requireAdminSession()
+  const vendorRef = doc(db, 'vendors', vendorId)
+  const vendorSnapshot = await getDoc(vendorRef)
+  if (!vendorSnapshot.exists()) throw new Error('Vendor record was not found.')
+  const vendor = vendorSnapshot.data()
+  const [invites, contracts, activity, opens, applications, secret] = await Promise.all([
+    getDocs(query(collection(db, 'invitations'), where('vendorId', '==', vendorId))),
+    getDocs(query(collection(db, 'contracts'), where('vendorId', '==', vendorId))),
+    getDocs(query(collection(db, 'activityLogs'), where('vendorId', '==', vendorId))),
+    getDocs(query(collection(db, 'invitationOpens'), where('vendorId', '==', vendorId))),
+    getDocs(query(collection(db, 'applications'), where('vendorId', '==', vendorId))),
+    getDoc(doc(db, 'invitationSecrets', vendorId)),
+  ])
+  const refs = [vendorRef, ...invites.docs.map(item => item.ref), ...contracts.docs.map(item => item.ref),
+    ...activity.docs.map(item => item.ref), ...opens.docs.map(item => item.ref), ...applications.docs.map(item => item.ref),
+    ...(secret.exists() ? [secret.ref] : []),
+    ...(vendor.interestApplicationId ? [doc(db, 'applications', String(vendor.interestApplicationId))] : [])]
+  const unique = [...new Map(refs.map(ref => [ref.path, ref])).values()]
+  for (let offset = 0; offset < unique.length; offset += 450) {
+    const batch = writeBatch(db)
+    unique.slice(offset, offset + 450).forEach(ref => batch.delete(ref))
+    await batch.commit()
+  }
 }
 
 export async function setVendorPaymentVerification(vendorId: string, verified: boolean, note: string) {

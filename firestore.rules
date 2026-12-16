@@ -120,7 +120,22 @@ service cloud.firestore {
         && request.resource.data.contractTextSnapshot == get(/databases/$(database)/documents/settings/contracts).data.text
         && request.resource.data.provisions is list
         && request.resource.data.provisions.size() == get(/databases/$(database)/documents/settings/contracts).data.get('provisions', []).size();
-      allow update, delete: if false;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
+    match /invitationSecrets/{vendorId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /invitationOpens/{eventId} {
+      allow create: if request.resource.data.keys().hasOnly(['vendorId','invitationId','openedAt'])
+        && request.resource.data.vendorId is string
+        && request.resource.data.invitationId is string
+        && request.resource.data.openedAt == request.time
+        && activeInvitation(request.resource.data.invitationId, request.resource.data.vendorId);
+      allow read, delete: if isAdmin();
+      allow update: if false;
     }
 
     match /activityLogs/{logId} {
