@@ -100,6 +100,8 @@ This repository contains `apphosting.yaml` and is structured for **Firebase App 
 
 Therefore, do not assume `vendordiwali.web.app` will serve this Next.js app just because the Firebase project is named `vendordiwali`. App Hosting has its own backend domain and supports custom domains. The `.web.app` subdomain belongs to a Firebase Hosting site. Choose and configure one hosting route in the Firebase Console before sending vendor links, then set `registrationBaseUrl` in Admin → Settings to the actual production origin.
 
+The root package currently pins Next.js `16.4.6`. Check the current Firebase App Hosting framework support schedule before production rollout: versions newer than the active supported release can be treated as preview/best-effort. If the App Hosting build adapter rejects this version, pin a supported Next.js release and regenerate `pnpm-lock.yaml` together; do not edit only `package.json`.
+
 ## Build checks
 
 ```bash
