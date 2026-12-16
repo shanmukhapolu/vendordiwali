@@ -62,7 +62,7 @@ firebase deploy --only firestore:rules,functions
 Build the functions locally before deploying:
 
 ```bash
-npm --prefix functions ci
+npm --prefix functions install --include=dev
 npm --prefix functions run build
 ```
 
@@ -106,6 +106,6 @@ The root package currently pins Next.js `16.4.6`. Check the current Firebase App
 
 ```bash
 pnpm build
-npm --prefix functions ci
+npm --prefix functions install --include=dev
 npm --prefix functions run build
 ```
