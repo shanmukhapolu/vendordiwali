@@ -34,5 +34,5 @@ jobs:
           node-version: 22
           cache: npm
           cache-dependency-path: functions/package-lock.json
-      - run: npm ci
+      - run: npm install --include=dev
       - run: npm run build
