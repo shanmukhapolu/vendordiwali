@@ -119,6 +119,9 @@ export const submitInterest = onCall(async request => {
       businessName, contactName, email, phone, website, vendorType, description, offerings, comments,
       status: 'pending', createdAt: FieldValue.serverTimestamp(),
     })
+    tx.create(db.collection('activityLogs').doc(), {
+      type: 'application_submitted', applicationId: requestId, createdAt: FieldValue.serverTimestamp(),
+    })
     tx.set(ipRateRef, { count: ipCount + 1, startedAt: ipCount ? ipRate.get('startedAt') : Timestamp.fromMillis(now), expiresAt: Timestamp.fromMillis(now + 48 * 60 * 60 * 1000) })
     tx.set(emailRateRef, { count: emailCount + 1, startedAt: emailCount ? emailRate.get('startedAt') : Timestamp.fromMillis(now), expiresAt: Timestamp.fromMillis(now + 48 * 60 * 60 * 1000) })
   })
