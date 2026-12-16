@@ -1,10 +1,10 @@
 import { Analytics } from '@vercel/analytics/next'
-import { Manrope, Geist_Mono, Cormorant_Garamond } from 'next/font/google'
+import { Manrope, Geist_Mono, Fraunces } from 'next/font/google'
 import type { Metadata, Viewport } from 'next'
 import './globals.css'
 
 const geist = Manrope({ subsets: ['latin'], variable: '--font-geist-sans', display: 'swap', weight: ['400', '500', '600', '700', '800'] })
-const brandSerif = Cormorant_Garamond({ subsets: ['latin'], variable: '--font-brand-serif', display: 'swap', weight: ['500', '600', '700'] })
+const brandSerif = Fraunces({ subsets: ['latin'], variable: '--font-brand-serif', display: 'swap', weight: ['500', '600', '700'] })
 const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap' })
 
 export const metadata: Metadata = {

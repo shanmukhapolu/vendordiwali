@@ -372,7 +372,7 @@ h1,h2,h3,.admin-page-heading h1,.panel-heading h2,.activity-rail-heading h2{colo
 .admin-sidebar .brand-name{color:#fff!important}
 .admin-sidebar .brand-logo-image{background:var(--purple)!important;border:0!important;border-radius:0!important;padding:0!important;mix-blend-mode:multiply!important}
 .brand-logo-image{object-fit:contain!important}
-.interest-page{background:linear-gradient(115deg,#f2eaf5 0%,#faf7f1 52%,#fff0d9 100%)!important}
+.interest-page{background:#f7f1f8!important}
 .interest-wrap{max-width:1240px!important}
 .interest-top{border-bottom:1px solid #ded0e4!important}
 .interest-card{position:relative!important;overflow:hidden!important;border:1px solid #e5d8e9!important;border-top:5px solid var(--purple)!important;box-shadow:0 16px 48px #53256512!important}
@@ -431,7 +431,7 @@ h1,h2,h3,.admin-page-heading h1,.panel-heading h2,.activity-rail-heading h2{colo
 .profile-invitation-url{display:flex!important;align-items:center!important;gap:10px!important;margin-top:16px!important;padding:12px!important;border:1px solid #e8ddec!important;border-radius:8px!important;background:#faf6fb!important}
 .profile-invitation-url code{min-width:0!important;flex:1!important;overflow-wrap:anywhere!important;font-size:12px!important;color:#594461!important}
 .profile-invitation-url button{flex:0 0 auto!important}
-.dashboard-shortcuts-top{margin:0 0 20px!important;padding:17px 18px!important;border:1px solid #e6d9eb!important;border-radius:11px!important;background:linear-gradient(105deg,#f7f1f8 0%,#fffaf1 100%)!important}
+.dashboard-shortcuts-top{margin:0 0 20px!important;padding:17px 18px!important;border:1px solid #e6d9eb!important;border-radius:11px!important;background:#f7f2f8!important}
 .dashboard-shortcuts-top .panel-heading{margin:0 0 13px!important}
 .dashboard-shortcuts-top .quick-actions{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important}
 .dashboard-shortcuts-top .quick-actions>a{display:flex!important;min-width:0!important;min-height:70px!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;padding:13px 15px!important;border:1px solid #e6d9eb!important;border-radius:8px!important;background:#fff!important;box-shadow:0 2px 8px #5325650a!important}
@@ -458,4 +458,149 @@ h1,h2,h3,.admin-page-heading h1,.panel-heading h2,.activity-rail-heading h2{colo
  .invitation-open-summary{grid-template-columns:1fr 1fr!important}
  .profile-invitation-url{align-items:stretch!important;flex-direction:column!important}
  .profile-header-actions{width:100%!important}
+}
+
+/* Final registration layout: isolated from unrelated portal styles. */
+.brand-logo-image{background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;mix-blend-mode:normal!important;filter:none!important;opacity:1!important;object-fit:contain!important}
+.interest-card:after{display:none!important}
+.interest-page{background:#f7f1f8!important}
+.dashboard-shortcuts-top{background:#f7f2f8!important}
+.vendor-registration{min-height:100svh!important;background:#fbf8f3!important;color:#302a34!important}
+.vendor-registration .registration-header{height:auto!important;min-height:76px!important;display:flex!important;align-items:center!important;justify-content:space-between!important;gap:18px!important;padding:13px clamp(18px,4vw,56px)!important;background:#fff!important;border-bottom:1px solid #eee7ef!important}
+.vendor-registration .brand-logo-image,.admin-sidebar .brand-logo-image{background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;mix-blend-mode:normal!important;filter:none!important;opacity:1!important;object-fit:contain!important}
+.vendor-registration .brand-name{font-family:var(--font-brand-serif),Georgia,serif!important;font-size:30px!important;font-weight:700!important;letter-spacing:-.5px!important;color:#532565!important}
+.vendor-registration .registration-private{font-size:12px!important;font-weight:700!important;letter-spacing:.11em!important;color:#75647b!important}
+.vendor-registration .registration-wrap{width:min(100% - 48px,1120px)!important;margin:0 auto!important;padding:42px 0 72px!important}
+.vendor-registration .registration-heading{max-width:850px!important;margin:0 auto 30px!important;text-align:center!important}
+.vendor-registration .registration-heading .eyebrow{display:none!important}
+.vendor-registration .registration-heading h1{margin:0!important;font-family:var(--font-brand-serif),Georgia,serif!important;font-size:clamp(38px,4.5vw,54px)!important;font-weight:650!important;line-height:1.08!important;letter-spacing:-1.1px!important;color:#532565!important;overflow-wrap:anywhere!important}
+.vendor-registration .registration-heading p{margin:12px 0 0!important;font-size:15px!important;line-height:1.6!important;color:#6f6772!important}
+.vendor-registration .registration-heading p span{padding:0 5px!important;color:#d39a4d!important}
+.vendor-registration .registration-progress{position:relative!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:start!important;width:min(100%,820px)!important;min-height:86px!important;margin:0 auto 30px!important;padding:0!important}
+.vendor-registration .registration-progress-track{position:absolute!important;top:18px!important;left:16.6667%!important;right:16.6667%!important;height:3px!important;overflow:hidden!important;border-radius:3px!important;background:#e9e1eb!important}
+.vendor-registration .registration-progress-fill{display:block!important;height:100%!important;border-radius:3px!important;background:#efa34f!important;transition:width .25s ease!important}
+.vendor-registration .registration-progress-step{position:relative!important;z-index:1!important;display:flex!important;min-width:0!important;align-items:center!important;flex-direction:column!important;gap:9px!important;text-align:center!important}
+.vendor-registration .registration-progress-dot{display:grid!important;place-items:center!important;width:40px!important;height:40px!important;border:2px solid #ded4e2!important;border-radius:50%!important;background:#fff!important;color:#786d7d!important;font-size:14px!important;font-weight:750!important;line-height:1!important}
+.vendor-registration .registration-progress-step.current .registration-progress-dot{border-color:#532565!important;background:#532565!important;color:#fff!important;box-shadow:0 0 0 5px #53256512!important}
+.vendor-registration .registration-progress-step.complete .registration-progress-dot{border-color:#efa34f!important;background:#efa34f!important;color:#39253d!important}
+.vendor-registration .registration-progress-label{max-width:160px!important;font-size:13px!important;line-height:1.35!important;font-weight:600!important;color:#837b86!important}
+.vendor-registration .registration-progress-step.current .registration-progress-label,.vendor-registration .registration-progress-step.complete .registration-progress-label{color:#532565!important}
+.vendor-registration .reg-card{display:block!important;width:100%!important;max-width:1040px!important;margin:0 auto!important;padding:clamp(24px,3.4vw,42px)!important;border:1px solid #e8e1e9!important;border-radius:14px!important;background:#fff!important;box-shadow:0 12px 40px #30203808!important;overflow:visible!important}
+.vendor-registration .reg-card-heading{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:22px!important;margin:0 0 30px!important;padding:0 0 22px!important;border-bottom:1px solid #eee9ef!important}
+.vendor-registration .reg-card-heading h2{margin:0!important;font-family:var(--font-brand-serif),Georgia,serif!important;font-size:clamp(26px,3vw,32px)!important;font-weight:650!important;line-height:1.2!important;letter-spacing:-.35px!important;color:#532565!important;overflow-wrap:anywhere!important}
+.vendor-registration .reg-card-heading p{margin:9px 0 0!important;font-size:15px!important;line-height:1.65!important;color:#726a76!important}
+.vendor-registration .required-note,.vendor-registration .agreement-version{flex:0 0 auto!important;padding:7px 10px!important;border-radius:6px!important;background:#fbf4e9!important;color:#84602e!important;font-size:12px!important;font-weight:650!important;line-height:1.35!important}
+.vendor-registration .reg-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:start!important;gap:24px 28px!important;margin:0!important}
+.vendor-registration .reg-fields>.reg-field{display:flex!important;min-width:0!important;max-width:100%!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;margin:0!important}
+.vendor-registration .reg-fields>.reg-field.full{grid-column:1/-1!important}
+.vendor-registration .reg-field label,.vendor-registration .reg-field .reg-read-label{display:block!important;margin:0!important;font-size:14px!important;line-height:1.45!important;font-weight:700!important;color:#403747!important;overflow-wrap:anywhere!important}
+.vendor-registration .reg-field input,.vendor-registration .reg-field textarea{display:block!important;width:100%!important;max-width:100%!important;min-width:0!important;min-height:50px!important;margin:0!important;padding:12px 14px!important;border:1px solid #ddd4e1!important;border-radius:8px!important;background:#fff!important;color:#302a34!important;font-family:var(--font-geist-sans),Arial,sans-serif!important;font-size:15px!important;line-height:1.5!important;letter-spacing:normal!important;box-shadow:none!important}
+.vendor-registration .reg-field textarea{min-height:132px!important;resize:vertical!important;white-space:pre-wrap!important}
+.vendor-registration .reg-field input:focus,.vendor-registration .reg-field textarea:focus{outline:0!important;border-color:#785384!important;box-shadow:0 0 0 3px #53256513!important}
+.vendor-registration .reg-field input[readonly]{background:#faf8fb!important;color:#65576d!important}
+.vendor-registration .reg-field small{display:block!important;margin:0!important;font-size:12px!important;line-height:1.55!important;color:#827a86!important}
+.vendor-registration .reg-read-value{display:flex!important;align-items:center!important;min-height:50px!important;width:100%!important;min-width:0!important;padding:11px 14px!important;border:1px solid #ece6ee!important;border-radius:8px!important;background:#faf8fb!important;color:#574c5c!important;font-size:15px!important;line-height:1.5!important;overflow-wrap:anywhere!important;word-break:break-word!important}
+.vendor-registration .repeatable-list{display:grid!important;gap:12px!important;width:100%!important}
+.vendor-registration .repeatable-item{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) minmax(120px,.65fr) auto!important;align-items:center!important;gap:11px!important;width:100%!important;min-width:0!important}
+.vendor-registration .repeatable-item input{min-width:0!important}
+.vendor-registration .add-row-button{display:inline-flex!important;align-items:center!important;justify-content:flex-start!important;gap:7px!important;min-height:38px!important;margin-top:12px!important;padding:7px 10px!important;border:1px solid #e6dce9!important;border-radius:7px!important;background:#fbf8fc!important;color:#532565!important;font-size:13px!important;font-weight:650!important}
+.vendor-registration .reg-footer{display:grid!important;grid-template-columns:1fr auto 1fr!important;align-items:center!important;gap:16px!important;margin:32px 0 0!important;padding:22px 0 0!important;border-top:1px solid #eee9ef!important}
+.vendor-registration .reg-footer>span{justify-self:center!important;color:#817885!important;font-size:13px!important;font-weight:600!important}
+.vendor-registration .reg-footer>button:first-child{justify-self:start!important}
+.vendor-registration .reg-footer>button:last-child{justify-self:end!important}
+.vendor-registration .reg-footer .button-primary,.vendor-registration .reg-footer .button-secondary{min-height:47px!important;padding:11px 17px!important;border-radius:8px!important;font-size:14px!important}
+.vendor-registration .agreement-document{margin:0!important;padding:0!important}
+.vendor-registration .agreement-document-heading{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:14px!important;margin:0 0 13px!important}
+.vendor-registration .agreement-document-heading h3{margin:0!important;font-size:17px!important;line-height:1.4!important;font-weight:750!important;color:#45334e!important}
+.vendor-registration .agreement-document-heading>span,.vendor-registration .agreement-document-heading p{margin:0!important;color:#817785!important;font-size:13px!important;line-height:1.5!important}
+.vendor-registration .contract-scroll{width:100%!important;max-width:100%!important;min-height:260px!important;max-height:430px!important;overflow:auto!important;margin:0!important;padding:24px!important;border:1px solid #e5dce8!important;border-radius:9px!important;background:#fcfafc!important;color:#39313d!important}
+.vendor-registration .contract-scroll pre{margin:0!important;padding:0!important;border:0!important;background:transparent!important;color:inherit!important;font-family:var(--font-geist-sans),Arial,sans-serif!important;font-size:14px!important;line-height:1.85!important;letter-spacing:normal!important;white-space:pre-wrap!important;overflow-wrap:anywhere!important;word-break:normal!important}
+.vendor-registration .contract-hint{margin:10px 0 0!important;font-size:13px!important;line-height:1.5!important;color:#817785!important}
+.vendor-registration .contract-hint.reached{color:#52745b!important}
+.vendor-registration .provision-list{display:grid!important;gap:13px!important;margin:28px 0 0!important;padding:0!important}
+.vendor-registration .provision-list>.agreement-document-heading{margin-bottom:2px!important}
+.vendor-registration .provision-items{display:grid!important;gap:12px!important}
+.vendor-registration .provision-item{display:grid!important;grid-template-columns:minmax(0,1fr) 150px!important;align-items:center!important;gap:20px!important;min-width:0!important;margin:0!important;padding:17px 18px!important;border:1px solid #e9e2eb!important;border-radius:9px!important;background:#fff!important}
+.vendor-registration .provision-copy{display:flex!important;align-items:flex-start!important;gap:13px!important;min-width:0!important}
+.vendor-registration .provision-number{flex:0 0 auto!important;display:grid!important;place-items:center!important;width:30px!important;height:30px!important;border-radius:50%!important;background:#f4edf6!important;color:#532565!important;font-size:12px!important;font-weight:750!important}
+.vendor-registration .provision-copy p{min-width:0!important;margin:3px 0 0!important;color:#48404b!important;font-size:14px!important;line-height:1.7!important;overflow-wrap:anywhere!important}
+.vendor-registration .provision-initials{display:flex!important;min-width:0!important;flex-direction:column!important;gap:7px!important}
+.vendor-registration .provision-initials label{display:block!important;margin:0!important;color:#55465e!important;font-size:12px!important;font-weight:750!important;line-height:1.4!important}
+.vendor-registration .provision-initials label span{color:#a15b39!important}
+.vendor-registration .provision-initials input{display:block!important;width:100%!important;min-width:0!important;height:48px!important;padding:8px 12px!important;border:2px solid #a78ab2!important;border-radius:8px!important;background:#fff!important;color:#382a40!important;text-align:center!important;font-family:var(--font-geist-sans),Arial,sans-serif!important;font-size:16px!important;font-weight:750!important;letter-spacing:.12em!important;line-height:1!important}
+.vendor-registration .provision-initials input::placeholder{color:#a89cae!important;font-size:12px!important;font-weight:500!important;letter-spacing:normal!important}
+.vendor-registration .provision-initials input:focus{outline:0!important;border-color:#532565!important;box-shadow:0 0 0 3px #53256518!important}
+.vendor-registration .agreement-acceptance{display:flex!important;align-items:flex-start!important;gap:13px!important;margin:25px 0 0!important;padding:17px 18px!important;border:1px solid #ddcce4!important;border-radius:9px!important;background:#f8f2fa!important;color:#403447!important}
+.vendor-registration .agreement-acceptance.disabled{opacity:.68!important}
+.vendor-registration .agreement-acceptance input{flex:0 0 auto!important;width:20px!important;height:20px!important;margin:2px 0 0!important;accent-color:#532565!important}
+.vendor-registration .agreement-acceptance>span{display:flex!important;min-width:0!important;flex-direction:column!important;gap:4px!important;font-size:14px!important;line-height:1.6!important}
+.vendor-registration .agreement-acceptance b{font-weight:750!important;color:#4b2c56!important}
+.vendor-registration .agreement-acceptance small{display:block!important;color:#786b7d!important;font-size:12px!important;line-height:1.55!important}
+.vendor-registration .signature-section{max-width:none!important;margin:26px 0 0!important;padding:25px!important;border:1px solid #e7dce9!important;border-radius:10px!important;background:#fdfbfe!important}
+.vendor-registration .signature-heading{display:flex!important;align-items:flex-start!important;justify-content:space-between!important;gap:15px!important;margin:0 0 13px!important}
+.vendor-registration .signature-heading h3{margin:0!important;color:#532565!important;font-size:20px!important;line-height:1.35!important;font-weight:750!important}
+.vendor-registration .signature-heading p{margin:6px 0 0!important;color:#716877!important;font-size:14px!important;line-height:1.6!important}
+.vendor-registration .signature-clear{display:inline-flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;flex:0 0 auto!important;min-height:37px!important;padding:7px 10px!important;border:1px solid #dfd4e4!important;border-radius:7px!important;background:#fff!important;color:#67516f!important;font-size:12px!important;font-weight:650!important}
+.vendor-registration .signature-canvas-wrap{width:100%!important;height:162px!important;min-height:162px!important;margin:0!important;overflow:hidden!important;border:1px dashed #a78ab2!important;border-radius:8px!important;background:#fff!important}
+.vendor-registration .signature-canvas-wrap canvas{display:block!important;width:100%!important;height:160px!important;margin:0!important;cursor:crosshair!important;touch-action:none!important;user-select:none!important;-webkit-user-select:none!important}
+.vendor-registration .signature-caption{min-height:20px!important;margin:8px 0 0!important;color:#7e7482!important;font-size:12px!important;line-height:1.5!important}
+.vendor-registration .signature-fields{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:18px!important;margin:21px 0 0!important}
+.vendor-registration .signature-fields>.reg-field{display:flex!important}
+.vendor-registration .registration-help{margin:25px auto 0!important;text-align:center!important;color:#817985!important;font-size:13px!important;line-height:1.65!important}
+.vendor-registration .registration-help a{color:#532565!important;font-weight:700!important;text-decoration:underline!important;text-underline-offset:3px!important}
+.vendor-registration .payment-summary{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:14px!important;max-width:none!important;margin:0 0 24px!important}
+.vendor-registration .payment-summary>div{display:flex!important;min-width:0!important;min-height:110px!important;flex-direction:column!important;justify-content:center!important;gap:8px!important;padding:18px!important;border:1px solid #e9e2eb!important;border-radius:9px!important;background:#fcfafc!important}
+.vendor-registration .payment-summary span{font-size:13px!important;color:#766d7b!important}
+.vendor-registration .payment-summary strong{font-size:17px!important;line-height:1.45!important;color:#4a3053!important;overflow-wrap:anywhere!important}
+.vendor-registration .payment-instructions{max-width:none!important;margin:0 0 20px!important;padding:20px!important;border:1px solid #eadfce!important;border-radius:9px!important;background:#fffbf4!important}
+.vendor-registration .payment-instructions>b{display:block!important;margin-bottom:8px!important;color:#593e29!important;font-size:15px!important}
+.vendor-registration .payment-instructions p{margin:0 0 14px!important;color:#62574c!important;font-size:14px!important;line-height:1.7!important;white-space:pre-wrap!important}
+.vendor-registration .payment-check{max-width:none!important;margin:0 0 12px!important}
+.vendor-registration .payment-disclaimer{max-width:none!important;margin:0!important;padding:12px 15px!important;border-radius:7px!important;background:#f7f5f7!important;color:#756d79!important;font-size:12px!important;line-height:1.6!important}
+.vendor-registration .reg-state{width:min(100% - 32px,620px)!important;margin:12vh auto!important;padding:40px!important;border:1px solid #e8e1e9!important;border-radius:14px!important;background:#fff!important;text-align:center!important}
+.vendor-registration .reg-state h1{font-family:var(--font-brand-serif),Georgia,serif!important;color:#532565!important;font-size:40px!important;line-height:1.1!important}
+@media(max-width:760px){
+ .vendor-registration .registration-wrap{width:calc(100% - 28px)!important;padding:28px 0 48px!important}
+ .vendor-registration .registration-progress{margin-bottom:22px!important}
+ .vendor-registration .registration-progress-label{font-size:11px!important}
+ .vendor-registration .reg-card{padding:23px 19px!important}
+ .vendor-registration .reg-fields{grid-template-columns:minmax(0,1fr)!important;gap:19px!important}
+ .vendor-registration .reg-fields>.reg-field.full{grid-column:1!important}
+ .vendor-registration .repeatable-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}
+ .vendor-registration .repeatable-item input:nth-child(2){grid-column:1/-1!important;grid-row:2!important}
+ .vendor-registration .repeatable-item input:nth-child(3){grid-column:1!important;grid-row:1!important}
+ .vendor-registration .repeatable-item button{grid-column:2!important;grid-row:1!important;justify-self:end!important}
+ .vendor-registration .provision-item{grid-template-columns:minmax(0,1fr) 116px!important;gap:12px!important;padding:14px!important}
+ .vendor-registration .signature-section{padding:19px!important}
+ .vendor-registration .payment-summary{grid-template-columns:1fr!important}
+ .vendor-registration .payment-summary>div{min-height:78px!important}
+}
+@media(max-width:480px){
+ .vendor-registration .registration-header{min-height:66px!important;padding:10px 14px!important}
+ .vendor-registration .brand-name{font-size:24px!important}
+ .vendor-registration .brand-logo-image{width:34px!important;height:34px!important;flex-basis:34px!important}
+ .vendor-registration .registration-private{font-size:10px!important}
+ .vendor-registration .registration-heading h1{font-size:36px!important}
+ .vendor-registration .registration-progress{min-height:76px!important}
+ .vendor-registration .registration-progress-track{top:17px!important}
+ .vendor-registration .registration-progress-dot{width:36px!important;height:36px!important}
+ .vendor-registration .registration-progress-label{max-width:100px!important;font-size:10px!important}
+ .vendor-registration .reg-card{padding:20px 15px!important}
+ .vendor-registration .reg-card-heading{flex-direction:column!important;gap:12px!important;margin-bottom:22px!important}
+ .vendor-registration .contract-scroll{min-height:220px!important;max-height:360px!important;padding:16px!important}
+ .vendor-registration .provision-item{grid-template-columns:minmax(0,1fr)!important}
+ .vendor-registration .provision-initials{max-width:150px!important}
+ .vendor-registration .agreement-acceptance{padding:14px!important}
+ .vendor-registration .signature-section{padding:15px!important}
+ .vendor-registration .signature-heading{align-items:flex-start!important}
+ .vendor-registration .signature-heading h3{font-size:18px!important}
+ .vendor-registration .signature-canvas-wrap{height:150px!important;min-height:150px!important}
+ .vendor-registration .signature-canvas-wrap canvas{height:148px!important}
+ .vendor-registration .signature-fields{grid-template-columns:1fr!important}
+ .vendor-registration .reg-footer{grid-template-columns:1fr 1fr!important;gap:12px!important}
+ .vendor-registration .reg-footer>span{grid-column:1/-1!important;grid-row:1!important}
+ .vendor-registration .reg-footer>button:first-child{grid-column:1!important;grid-row:2!important;justify-self:stretch!important}
+ .vendor-registration .reg-footer>button:last-child{grid-column:2!important;grid-row:2!important;justify-self:stretch!important}
+ .vendor-registration .reg-footer button{width:100%!important;padding:10px 12px!important}
+ .vendor-registration .reg-state{padding:28px 20px!important}
 }
