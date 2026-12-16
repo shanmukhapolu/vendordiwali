@@ -66,42 +66,48 @@ export default function AdminPage() {
     URL.revokeObjectURL(url)
   }
 
-  const action = <Link href="/admin/vendors?invite=1" className="button-primary admin-action"><Plus size={14} /> Invite a vendor</Link>
-  return <AdminShell title="Dashboard" subtitle="Live registration counts and recent committee activity." action={action}>
-    <div className="admin-stat-grid">
-      <Stat icon={Store} label="Total vendors" value={isLoading ? '—' : String(vendors.length)} />
-      <Stat icon={ArrowRight} label="Invited" value={isLoading ? '—' : String(invited)} />
-      <Stat icon={UserRoundCheck} label="Registered" value={isLoading ? '—' : String(registered)} />
-      <Stat icon={ClipboardList} label="Pending applications" value={isLoading ? '—' : String(pending)} accent />
-    </div>
-    {error && <div className="admin-alert" role="alert">Could not load committee records. Confirm Firestore setup and that your account has the admin claim.</div>}
-    <div className="dashboard-charts">
-      <section className="admin-panel">
-        <div className="panel-heading"><div><h2>Registrations this week</h2><p>Completed vendor registrations over the last seven days</p></div><span className="chart-period">LAST 7 DAYS</span></div>
-        {isLoading ? <div className="admin-empty">Loading registration activity…</div> : registered === 0 || dailyRegistrations.every(day => day.count === 0) ? <div className="chart-empty">No registrations recorded this week yet.</div> : <div className="chart-bars" aria-label="Daily registrations for the last seven days">{dailyRegistrations.map(day => <div className="chart-day" key={day.label}><div className="chart-bar-track"><span className="chart-bar" style={{ height: `${Math.max(day.count ? 8 : 3, (day.count / chartMax) * 100)}%` }} title={`${day.count} registrations`} /></div><b>{day.count}</b><small>{day.label}</small></div>)}</div>}
-      </section>
-      <section className="admin-panel">
-        <div className="panel-heading"><div><h2>Vendor mix</h2><p>Food and product vendors across all records</p></div></div>
-        <div className="category-chart">
-          <div className="category-chart-total"><strong>{isLoading ? '—' : vendors.length}</strong><span>total vendors</span></div>
-          <div className="category-track" aria-label={`${food} food vendors and ${product} product vendors`}><span className="food-segment" style={{ width: `${foodPercent}%` }} /><span className="product-segment" style={{ width: `${productPercent}%` }} /></div>
-          <div className="category-legend"><div><span><i className="legend-dot" /> Food vendors</span><b>{food}</b></div><div><span><i className="legend-dot orange" /> Product vendors</span><b>{product}</b></div></div>
+  const action = <Link href="/admin/vendors?invite=1" className="button-primary admin-action"><Plus size={15} /> Invite a vendor</Link>
+  return <AdminShell title="Dashboard" subtitle="A clear view of vendor registrations and committee activity." action={action}>
+    <div className="dashboard-layout">
+      <div className="dashboard-main-column">
+        <div className="admin-stat-grid">
+          <Stat icon={Store} label="Total vendors" value={isLoading ? '—' : String(vendors.length)} />
+          <Stat icon={ArrowRight} label="Invited" value={isLoading ? '—' : String(invited)} />
+          <Stat icon={UserRoundCheck} label="Registered" value={isLoading ? '—' : String(registered)} />
+          <Stat icon={ClipboardList} label="Pending applications" value={isLoading ? '—' : String(pending)} accent />
         </div>
-      </section>
-    </div>
-    <div className="admin-dashboard-grid">
-      <section className="admin-panel"><div className="panel-heading"><div><h2>Registration overview</h2><p>Current vendor records from Firestore</p></div><button type="button" className="panel-link dashboard-export" onClick={exportVendors} disabled={!vendors.length}><Download size={14} /> Export CSV</button></div>
-        {isLoading ? <div className="admin-empty">Loading current records…</div> : vendors.length === 0 ? <div className="admin-empty"><h3>No vendors yet</h3><p>Vendor records will appear here when created by the committee or from an approved application.</p></div> : <dl className="overview-list"><div><dt>Food vendors</dt><dd>{food}</dd></div><div><dt>Product vendors</dt><dd>{product}</dd></div><div><dt>Invited, not yet registered</dt><dd>{invited}</dd></div><div><dt>Registrations submitted</dt><dd>{registered}</dd></div><div><dt>Applications awaiting review</dt><dd>{pending}</dd></div></dl>}
-      </section>
-      <section className="admin-panel"><div className="panel-heading"><div><h2>Recent activity</h2><p>Latest recorded vendor and committee events</p></div></div>
-        {isLoading ? <div className="admin-empty">Loading activity…</div> : !data?.activity.length ? <div className="admin-empty"><p>Activity will appear here when a vendor or committee action is recorded.</p></div> : <div className="dashboard-activity">{data.activity.map(event => <div className="dashboard-activity-row" key={event.id}><span><b>{String(event.type || 'Activity').replaceAll('_', ' ')}</b><small>{event.createdAt?.toDate?.().toLocaleString() || 'Date unavailable'}</small></span>{event.vendorId ? <Link href={`/admin/vendors/${event.vendorId}`}>View vendor</Link> : event.applicationId ? <Link href="/admin/approvals">View application</Link> : null}</div>)}</div>}
-      </section>
-      <section className="admin-panel dashboard-shortcuts"><div className="panel-heading"><div><h2>Committee shortcuts</h2><p>Open the next task</p></div></div><div className="quick-actions">
-        <Link href="/admin/vendors?invite=1"><span><b>Invite a vendor</b><small>Create a private registration invitation</small></span><ArrowRight size={15} /></Link>
-        <Link href="/admin/approvals"><span><b>Review applications</b><small>{pending} awaiting committee review</small></span><Users size={15} /></Link>
-        <Link href="/admin/vendors"><span><b>View all vendors</b><small>Search, filter, sort, and export records</small></span><ArrowRight size={15} /></Link>
-        <Link href="/admin/settings"><span><b>Configure event</b><small>Update public details and registration rules</small></span><ArrowRight size={15} /></Link>
-      </div></section>
+        {error && <div className="admin-alert" role="alert">Could not load committee records. Confirm Firestore setup and that your account has administrator access.</div>}
+        <div className="dashboard-charts">
+          <section className="admin-panel dashboard-registration-panel">
+            <div className="panel-heading"><div><h2>Registration activity</h2><p>Completed vendor registrations over the last seven days</p></div><span className="chart-period">LAST 7 DAYS</span></div>
+            {isLoading ? <div className="admin-empty">Loading registration activity…</div> : registered === 0 || dailyRegistrations.every(day => day.count === 0) ? <div className="chart-empty">No registrations recorded this week yet.</div> : <div className="chart-bars" aria-label="Daily registrations for the last seven days">{dailyRegistrations.map(day => <div className="chart-day" key={day.label}><div className="chart-bar-track"><span className="chart-bar" style={{ height: `${Math.max(day.count ? 8 : 3, (day.count / chartMax) * 100)}%` }} title={`${day.count} registrations`} /></div><b>{day.count}</b><small>{day.label}</small></div>)}</div>}
+          </section>
+          <section className="admin-panel dashboard-mix-panel">
+            <div className="panel-heading"><div><h2>Vendor mix</h2><p>Food and product vendors</p></div></div>
+            <div className="category-chart">
+              <div className="category-chart-total"><strong>{isLoading ? '—' : vendors.length}</strong><span>total vendors</span></div>
+              <div className="category-track" aria-label={`${food} food vendors and ${product} product vendors`}><span className="food-segment" style={{ width: `${foodPercent}%` }} /><span className="product-segment" style={{ width: `${productPercent}%` }} /></div>
+              <div className="category-legend"><div><span><i className="legend-dot" /> Food vendors</span><b>{food}</b></div><div><span><i className="legend-dot orange" /> Product vendors</span><b>{product}</b></div></div>
+            </div>
+          </section>
+        </div>
+        <div className="dashboard-bottom-grid">
+          <section className="admin-panel">
+            <div className="panel-heading"><div><h2>Registration overview</h2><p>Current vendor records from Firestore</p></div><button type="button" className="panel-link dashboard-export" onClick={exportVendors} disabled={!vendors.length}><Download size={15} /> Export CSV</button></div>
+            {isLoading ? <div className="admin-empty">Loading current records…</div> : vendors.length === 0 ? <div className="admin-empty"><h3>No vendors yet</h3><p>Vendor records will appear here when created by the committee or from an approved application.</p></div> : <dl className="overview-list"><div><dt>Food vendors</dt><dd>{food}</dd></div><div><dt>Product vendors</dt><dd>{product}</dd></div><div><dt>Invited, not yet registered</dt><dd>{invited}</dd></div><div><dt>Registrations submitted</dt><dd>{registered}</dd></div><div><dt>Applications awaiting review</dt><dd>{pending}</dd></div></dl>}
+          </section>
+          <section className="admin-panel dashboard-shortcuts"><div className="panel-heading"><div><h2>Quick actions</h2><p>Common committee tasks</p></div></div><div className="quick-actions">
+            <Link href="/admin/vendors?invite=1"><span><b>Invite a vendor</b><small>Create a private registration invitation</small></span><ArrowRight size={16} /></Link>
+            <Link href="/admin/approvals"><span><b>Review applications</b><small>{pending} awaiting committee review</small></span><ArrowRight size={16} /></Link>
+            <Link href="/admin/vendors"><span><b>View all vendors</b><small>Search and manage vendor records</small></span><ArrowRight size={16} /></Link>
+            <Link href="/admin/settings"><span><b>Event settings</b><small>Update event details and registration rules</small></span><ArrowRight size={16} /></Link>
+          </div></section>
+        </div>
+      </div>
+      <aside className="admin-panel dashboard-activity-rail">
+        <div className="activity-rail-heading"><div><h2>Recent activity</h2><p>Latest committee and vendor updates</p></div><span className="activity-live-dot" /></div>
+        {isLoading ? <div className="admin-empty">Loading activity…</div> : !data?.activity.length ? <div className="admin-empty"><p>Activity will appear here when a vendor or committee action is recorded.</p></div> : <div className="dashboard-activity">{data.activity.map(event => <div className="dashboard-activity-row" key={event.id}><span className="activity-timeline-dot" /><div className="activity-event-copy"><b>{String(event.type || 'Activity').replaceAll('_', ' ')}</b><small>{event.createdAt?.toDate?.().toLocaleString() || 'Date unavailable'}</small>{event.vendorId ? <Link href={`/admin/vendors/${event.vendorId}`}>View vendor <ArrowRight size={12} /></Link> : event.applicationId ? <Link href="/admin/approvals">View application <ArrowRight size={12} /></Link> : null}</div></div>)}</div>}
+      </aside>
     </div>
   </AdminShell>
 }

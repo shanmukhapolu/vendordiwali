@@ -5,6 +5,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react'
 import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore'
 import useSWR from 'swr'
 import { db } from '@/lib/firebase'
+import { BrandLockup } from '@/components/brand-lockup'
 
 type PublicSettings = { committeeEmail?: string; interestEnabled?: boolean; foodEnabled?: boolean; productEnabled?: boolean; opensAt?: number; closesAt?: number }
 const fetchIntakeSettings = async () => {
@@ -78,7 +79,7 @@ export function InterestForm() {
   }
 
   return <main className="interest-page"><div className="interest-wrap">
-    <div className="interest-top"><Link href="/" className="brand-lockup"><span className="brand-name">Carmel <b>Diwali</b></span></Link><Link href="/admin" className="back-home">Committee Sign In</Link></div>
+    <div className="interest-top"><BrandLockup /><Link href="/admin" className="back-home">Committee Sign In</Link></div>
     <section className="interest-card">
       {sent ? <div className="form-success"><div className="eyebrow">APPLICATION RECEIVED</div><h1>Thank You for Your Interest</h1><p className="interest-lead">Your interest has been sent to the Carmel Diwali committee for review. This isn’t a registration invitation; the committee will follow up with you directly.</p></div> : !acceptingApplications ? <div className="form-success"><div className="eyebrow">VENDOR INTEREST</div><h1>Applications Are Not Open</h1><p className="interest-lead">The committee is not accepting vendor interest applications right now. Please check back later or contact the committee{intakeSettings?.public.committeeEmail ? <> at <a href={`mailto:${intakeSettings.public.committeeEmail}`}>{intakeSettings.public.committeeEmail}</a></> : ''}.</p></div> : <>
         <div className="eyebrow"><span className="eyebrow-dot"/> VENDOR APPLICATIONS</div><h1>Vendor interest</h1><p className="interest-lead">Tell the committee about your food or product business. This form is an introduction, not a registration or invitation.</p>{settingsError && <div className="form-alert" role="alert">Could not load current committee availability. Default categories are shown; availability settings could not be loaded. Please try again later.</div>}

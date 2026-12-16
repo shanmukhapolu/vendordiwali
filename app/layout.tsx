@@ -10,14 +10,7 @@ export const metadata: Metadata = {
   title: 'Carmel Diwali | Vendor Portal',
   description: 'Food and product vendor information and registration for the Carmel Diwali Festival of Lights.',
   applicationName: 'Carmel Diwali Vendor Portal',
-  icons: {
-    icon: [
-      { url: '/icon-light-32x32.png', media: '(prefers-color-scheme: light)' },
-      { url: '/icon-dark-32x32.png', media: '(prefers-color-scheme: dark)' },
-      { url: '/icon.svg', type: 'image/svg+xml' },
-    ],
-    apple: '/apple-icon.png',
-  },
+  icons: { icon: 'https://i.postimg.cc/02DFt6W7/Untitled-Design-(22).png', apple: 'https://i.postimg.cc/02DFt6W7/Untitled-Design-(22).png' },
 }
 
 export const viewport: Viewport = {
