@@ -7,8 +7,8 @@ import {
 import { auth, db } from '@/lib/firebase'
 
 type InviteInput = {
-  businessName: string; contactName: string; email: string; phone?: string;
-  vendorType: string; committeeNotes?: string;
+  businessName: string; contactName?: string; email?: string; phone?: string; website?: string;
+  vendorType: string; committeeNotes?: string; businessDescription?: string; expectedOfferings?: string;
 }
 const randomToken = () => {
   const bytes = crypto.getRandomValues(new Uint8Array(32))
@@ -36,6 +36,8 @@ function logEvent(batch: ReturnType<typeof writeBatch>, event: Record<string, un
 export async function createVendorInvitation(input: InviteInput) {
   const uid = requireAdminSession()
   const settings = await getDoc(doc(db, 'settings', 'registration'))
+  if (!input.businessName.trim()) throw new Error('Business name is required.')
+  if (!['food', 'product'].includes(input.vendorType)) throw new Error('Choose a vendor type.')
   if (input.vendorType === 'food' && settings.data()?.foodEnabled === false) throw new Error('Food vendor registration is currently disabled.')
   if (input.vendorType === 'product' && settings.data()?.productEnabled === false) throw new Error('Product vendor registration is currently disabled.')
   const token = randomToken()
@@ -46,16 +48,16 @@ export async function createVendorInvitation(input: InviteInput) {
   const batch = writeBatch(db)
   batch.set(vendorRef, {
     vendorId: vendorRef.id, businessName: input.businessName.trim(), contactName: input.contactName.trim(),
-    contactEmail: input.email.trim().toLowerCase(), phone: (input.phone || '').trim(), website: '',
+    contactEmail: (input.email || '').trim().toLowerCase(), phone: (input.phone || '').trim(), website: (input.website || '').trim(),
     vendorType: input.vendorType, status: 'invited', invitationId: tokenHash,
-    committeeNotes: (input.committeeNotes || '').trim(), createdBy: uid,
+    committeeNotes: (input.committeeNotes || '').trim(), businessDescription: (input.businessDescription || '').trim(), expectedOfferings: (input.expectedOfferings || '').trim(), createdBy: uid,
     createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
   })
   batch.set(doc(db, 'invitationSecrets', vendorRef.id), { url: registrationUrl(token), tokenHash, vendorId: vendorRef.id, createdAt: serverTimestamp() })
   batch.set(inviteRef, {
     invitationId: tokenHash, tokenHash, vendorId: vendorRef.id,
-    businessName: input.businessName.trim(), contactName: input.contactName.trim(),
-    recipientEmail: input.email.trim().toLowerCase(), phone: (input.phone || '').trim(),
+    businessName: input.businessName.trim(), contactName: (input.contactName || '').trim(),
+    recipientEmail: (input.email || '').trim().toLowerCase(), phone: (input.phone || '').trim(),
     vendorType: input.vendorType, status: 'active', createdBy: uid,
     createdAt: serverTimestamp(), expiresAt, usedAt: null, revokedAt: null,
   })
@@ -180,7 +182,9 @@ export async function submitVendorRegistration(token: string, registration: Reco
     if (!invite.exists() || !vendor.exists() || invite.data().status !== 'active') throw new Error('This invitation is no longer active.')
     if (!invite.data().expiresAt || invite.data().expiresAt.toMillis() <= Date.now()) throw new Error('This invitation has expired.')
     if (vendor.data().status === 'registered') throw new Error('This vendor is already registered.')
-    if (registration.vendorType !== vendor.data().vendorType || String(registration.businessName || '') !== String(vendor.data().businessName || '') || String(registration.contactName || '') !== String(vendor.data().contactName || '')) throw new Error('The registration details do not match this invitation.')
+    const submittedBusinessName = String(registration.businessName || '').trim()
+    const submittedVendorType = String(registration.vendorType || '')
+    if (!submittedBusinessName || !['food', 'product'].includes(submittedVendorType)) throw new Error('Enter a business name and choose a vendor type.')
     const now = serverTimestamp()
     tx.set(contractRef, {
       vendorId, contractVersion: String(contract.version), contractTitle: String(contract.title || 'Vendor agreement'),
@@ -192,15 +196,17 @@ export async function submitVendorRegistration(token: string, registration: Reco
       finalAcknowledgmentAt: now, createdAt: now,
     })
     tx.update(vendorRef, {
+      businessName: submittedBusinessName, contactName: String(registration.contactName || '').trim(), contactEmail: String(registration.contactEmail || '').trim().toLowerCase(), phone: String(registration.phone || '').trim(), website: String(registration.website || '').trim(), vendorType: submittedVendorType,
+      businessDescription: String(registration.description || '').trim(), expectedOfferings: String(registration.products || registration.menu || '').trim(),
       status: 'registered', registrationData: registration, registeredAt: now, updatedAt: now, contractId: vendorId,
       paymentData: {
         acknowledged: true, acknowledgedAt: now, verified: false,
-        fee: vendor.data().vendorType === 'food' ? publicSettings.data()?.foodFee ?? null : publicSettings.data()?.productFee ?? null,
+        fee: submittedVendorType === 'food' ? publicSettings.data()?.foodFee ?? null : publicSettings.data()?.productFee ?? null,
         instructions: publicSettings.data()?.paymentInstructions || '',
         externalUrl: publicSettings.data()?.paymentUrl || null,
       },
     })
-    tx.update(inviteRef, { status: 'used', usedAt: now })
+    tx.update(inviteRef, { status: 'used', usedAt: now, businessName: submittedBusinessName, contactName: String(registration.contactName || '').trim(), recipientEmail: String(registration.contactEmail || '').trim().toLowerCase(), phone: String(registration.phone || '').trim(), vendorType: submittedVendorType })
   })
   return { reference: vendorId }
 }

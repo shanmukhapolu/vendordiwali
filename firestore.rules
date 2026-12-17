@@ -19,16 +19,20 @@ service cloud.firestore {
     }
     function validRegistration(vendorId) {
       return resource.data.status == 'invited'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','registrationData','registeredAt','updatedAt','contractId','paymentData'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','registrationData','registeredAt','updatedAt','contractId','paymentData','businessName','contactName','contactEmail','phone','website','vendorType','businessDescription','expectedOfferings'])
         && activeInvitation(resource.data.invitationId, vendorId)
         && request.resource.data.invitationId == resource.data.invitationId
         && request.resource.data.status == 'registered'
         && request.resource.data.contractId == vendorId
         && request.resource.data.registrationData is map
-        && request.resource.data.registrationData.businessName == resource.data.businessName
-        && request.resource.data.registrationData.contactName == resource.data.contactName
-        && request.resource.data.registrationData.contactEmail == get(invitationPath(resource.data.invitationId)).data.recipientEmail
-        && request.resource.data.registrationData.vendorType == resource.data.vendorType
+        && request.resource.data.registrationData.businessName == request.resource.data.businessName
+        && request.resource.data.registrationData.contactName == request.resource.data.contactName
+        && request.resource.data.registrationData.contactEmail == request.resource.data.contactEmail
+        && request.resource.data.registrationData.vendorType == request.resource.data.vendorType
+        && request.resource.data.businessName is string && request.resource.data.businessName.size() > 0
+        && request.resource.data.vendorType in ['food','product']
+        && request.resource.data.contactName is string && request.resource.data.contactEmail is string
+        && request.resource.data.phone is string && request.resource.data.website is string
         && request.resource.data.registrationData.businessAddress is string
         && request.resource.data.registrationData.businessAddress.size() > 0
         && request.resource.data.registrationData.description is string
@@ -43,8 +47,8 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && getAfter(/databases/$(database)/documents/contracts/$(vendorId)).data.vendorId == vendorId
         && request.resource.data.paymentData.acknowledgedAt == request.time
-        && (resource.data.vendorType != 'food' || (request.resource.data.registrationData.menuItems is list && request.resource.data.registrationData.menuItems.size() > 0))
-        && (resource.data.vendorType != 'product' || (request.resource.data.registrationData.products is string && request.resource.data.registrationData.products.size() >= 5));
+        && (request.resource.data.vendorType != 'food' || (request.resource.data.registrationData.menuItems is list && request.resource.data.registrationData.menuItems.size() > 0))
+        && (request.resource.data.vendorType != 'product' || (request.resource.data.registrationData.products is string && request.resource.data.registrationData.products.size() >= 5));
     }
 
     match /committeeUsers/{userId} {
@@ -93,9 +97,14 @@ service cloud.firestore {
       allow update: if isAdmin() || (
         resource.data.status == 'active'
         && request.resource.data.status == 'used'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','usedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','usedAt','businessName','contactName','recipientEmail','phone','vendorType'])
         && request.resource.data.usedAt == request.time
         && getAfter(/databases/$(database)/documents/vendors/$(resource.data.vendorId)).data.status == 'registered'
+        && request.resource.data.businessName == getAfter(/databases/$(database)/documents/vendors/$(resource.data.vendorId)).data.businessName
+        && request.resource.data.contactName == getAfter(/databases/$(database)/documents/vendors/$(resource.data.vendorId)).data.contactName
+        && request.resource.data.recipientEmail == getAfter(/databases/$(database)/documents/vendors/$(resource.data.vendorId)).data.contactEmail
+        && request.resource.data.phone == getAfter(/databases/$(database)/documents/vendors/$(resource.data.vendorId)).data.phone
+        && request.resource.data.vendorType == getAfter(/databases/$(database)/documents/vendors/$(resource.data.vendorId)).data.vendorType
       );
     }
 
