@@ -278,7 +278,7 @@ export async function setVendorPaymentVerification(vendorId: string, verified: b
 }
 
 
-export async function updateVendorRecord(vendorId: string, updates: { businessName: string; contactName: string; contactEmail: string; phone: string; website: string; vendorType: string; registrationData?: Record<string, unknown> }) {
+export async function updateVendorRecord(vendorId: string, updates: { businessName: string; contactName: string; contactEmail: string; phone: string; website: string; vendorType: string; committeeNotes?: string; businessDescription?: string; expectedOfferings?: string; registrationData?: Record<string, unknown> }) {
   requireAdminSession()
   if (!updates.businessName.trim()) throw new Error('Business name is required.')
   if (!['food', 'product'].includes(updates.vendorType)) throw new Error('Choose a valid vendor type.')
@@ -292,6 +292,7 @@ export async function updateVendorRecord(vendorId: string, updates: { businessNa
     businessName: updates.businessName.trim(), contactName: updates.contactName.trim(),
     contactEmail: updates.contactEmail.trim().toLowerCase(), phone: updates.phone.trim(),
     website: updates.website.trim(), vendorType: updates.vendorType,
+    committeeNotes: String(updates.committeeNotes || '').trim(), businessDescription: String(updates.businessDescription || '').trim(), expectedOfferings: String(updates.expectedOfferings || '').trim(),
     ...(updates.registrationData ? { registrationData: updates.registrationData } : {}),
     updatedAt: serverTimestamp(),
   })
