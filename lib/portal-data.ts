@@ -47,7 +47,7 @@ export async function createVendorInvitation(input: InviteInput) {
   const expiresAt = await invitationExpiry()
   const batch = writeBatch(db)
   batch.set(vendorRef, {
-    vendorId: vendorRef.id, businessName: input.businessName.trim(), contactName: input.contactName.trim(),
+    vendorId: vendorRef.id, businessName: input.businessName.trim(), contactName: (input.contactName || '').trim(),
     contactEmail: (input.email || '').trim().toLowerCase(), phone: (input.phone || '').trim(), website: (input.website || '').trim(),
     vendorType: input.vendorType, status: 'invited', invitationId: tokenHash,
     committeeNotes: (input.committeeNotes || '').trim(), businessDescription: (input.businessDescription || '').trim(), expectedOfferings: (input.expectedOfferings || '').trim(), createdBy: uid,
@@ -132,8 +132,8 @@ export async function approveVendorApplication(applicationId: string) {
   })
   batch.set(doc(db, 'invitationSecrets', vendorRef.id), { url: registrationUrl(token), tokenHash, vendorId: vendorRef.id, createdAt: serverTimestamp() })
   batch.set(invitationRef, {
-    invitationId: tokenHash, tokenHash, vendorId: vendorRef.id, businessName: input.businessName,
-    contactName: input.contactName, recipientEmail: input.email, phone: input.phone || '',
+    invitationId: tokenHash, tokenHash, vendorId: vendorRef.id, businessName: input.businessName.trim(),
+    contactName: (input.contactName || '').trim(), recipientEmail: (input.email || '').trim().toLowerCase(), phone: (input.phone || '').trim(), website: (input.website || '').trim(), businessDescription: (input.businessDescription || '').trim(), expectedOfferings: (input.expectedOfferings || '').trim(),
     vendorType: input.vendorType, status: 'active', createdBy: uid, createdAt: serverTimestamp(),
     expiresAt, usedAt: null, revokedAt: null,
   })
