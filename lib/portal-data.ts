@@ -166,8 +166,8 @@ export async function submitVendorRegistration(token: string, registration: Reco
   const contractRef = doc(db, 'contracts', vendorId)
   const contractSettingsRef = doc(db, 'settings', 'contracts')
   const publicSettingsRef = doc(db, 'settings', 'public')
-  const contractSettings = await getDoc(contractSettingsRef)
-  const publicSettings = await getDoc(publicSettingsRef)
+  const registrationSettingsRef = doc(db, 'settings', 'registration')
+  const [contractSettings, publicSettings, registrationSettings] = await Promise.all([getDoc(contractSettingsRef), getDoc(publicSettingsRef), getDoc(registrationSettingsRef)])
   const signature = String(agreement.signatureDataUrl || '')
   if (!/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(signature) || signature.length > 220000) throw new Error('Please provide a valid signature.')
   if (agreement.readToEnd !== true || agreement.readAcknowledged !== true || agreement.finalConsent !== true || agreement.paymentAcknowledged !== true) throw new Error('Complete every agreement and payment acknowledgment before submitting.')
@@ -185,6 +185,9 @@ export async function submitVendorRegistration(token: string, registration: Reco
     const submittedBusinessName = String(registration.businessName || '').trim()
     const submittedVendorType = String(registration.vendorType || '')
     if (!submittedBusinessName || !['food', 'product'].includes(submittedVendorType)) throw new Error('Enter a business name and choose a vendor type.')
+    const registrationConfig = registrationSettings.data() || {}
+    if (submittedVendorType === 'food' && registrationConfig.foodEnabled === false) throw new Error('Food vendor registration is currently disabled.')
+    if (submittedVendorType === 'product' && registrationConfig.productEnabled === false) throw new Error('Product vendor registration is currently disabled.')
     const now = serverTimestamp()
     tx.set(contractRef, {
       vendorId, contractVersion: String(contract.version), contractTitle: String(contract.title || 'Vendor agreement'),
