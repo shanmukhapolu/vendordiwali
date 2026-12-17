@@ -215,7 +215,7 @@ export default function VendorProfilePage() {
         paragraph('INITIALLED PROVISIONS', 11, bold)
         for (const provision of provisions) paragraph(`${provision.text || ''}\nInitials: ${provision.initials || '—'}`, 10, regular, 8)
       }
-      paragraph(`Full contract scrolled: ${contract.readToEnd ? 'Yes' : 'No'}\nRead acknowledgment: ${contract.readAcknowledged ? 'Recorded' : 'Not recorded'}\nFinal agreement consent: ${contract.finalConsent ? 'Recorded' : 'Not recorded'}\nFinal acknowledgment timestamp: ${dateLabel(contract.finalAcknowledgmentAt)}\nPayment acknowledgment: ${payment.acknowledged ? `Yes, ${dateLabel(payment.acknowledgedAt)}` : 'Not recorded'}\nPayment verification: ${payment.verified === true ? 'Manually verified' : 'Not verified'}`, 10, regular, 12)
+      paragraph(`Payment acknowledgment: ${payment.acknowledged ? `Yes, ${dateLabel(payment.acknowledgedAt)}` : 'Not recorded'}\nPayment verification: ${payment.verified === true ? 'Manually verified' : 'Not verified'}`, 10, regular, 12)
       if (typeof contract.signatureDataUrl === 'string' && contract.signatureDataUrl.startsWith('data:image/png;base64,')) {
         const signatureBytes = Uint8Array.from(atob(contract.signatureDataUrl.split(',')[1]), char => char.charCodeAt(0))
         const signatureImage = await pdf.embedPng(signatureBytes)

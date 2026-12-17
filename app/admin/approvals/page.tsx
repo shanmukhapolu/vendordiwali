@@ -36,7 +36,7 @@ const fetchApplications = async () => {
 
 export default function ApprovalsPage() {
   const { data: items = [], error, isLoading, mutate } = useSWR('committee-applications', fetchApplications)
-  const [filter, setFilter] = useState('pending')
+  const [filter, setFilter] = useState('all')
   const [notes, setNotes] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState('')
   const [message, setMessage] = useState('')
@@ -93,7 +93,7 @@ export default function ApprovalsPage() {
 
   return <AdminShell title="Approvals" subtitle="Review initial interest and record committee decisions.">
     <div className="approval-tabs" role="group" aria-label="Filter applications">
-      {['pending', 'approved', 'rejected', 'more_info', 'all'].map(status => <button key={status} type="button" className={filter === status ? 'selected' : ''} onClick={() => setFilter(status)}>{status === 'more_info' ? 'More information' : status === 'all' ? 'All' : status[0].toUpperCase() + status.slice(1)}{status === 'pending' ? ` · ${pendingCount}` : ''}</button>)}
+      {['all', 'pending', 'approved', 'rejected', 'more_info'].map(status => <button key={status} type="button" className={filter === status ? 'selected' : ''} onClick={() => setFilter(status)}>{status === 'more_info' ? 'More information' : status === 'all' ? 'All' : status[0].toUpperCase() + status.slice(1)}{status === 'pending' ? ` · ${pendingCount}` : ''}</button>)}
     </div>
     {(error || errorMessage) && <div className="admin-alert" role="alert">{errorMessage || 'Unable to load applications. Confirm Firestore setup and administrator permissions.'}</div>}
     {message && <div className="approval-result" role="status"><span>{message}</span>{link && <><span className="approval-link">{link}</span><button className="button-secondary" type="button" onClick={() => navigator.clipboard.writeText(link)}>Copy registration link</button></>}</div>}
