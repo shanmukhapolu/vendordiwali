@@ -87,13 +87,13 @@ export default function AdminPage() {
         <div className="dashboard-charts">
           <section className="admin-panel dashboard-registration-panel">
             <div className="panel-heading"><div><h2>Registration activity</h2><p>Completed vendor registrations over the last seven days</p></div><span className="chart-period">LAST 7 DAYS</span></div>
-            {isLoading ? <div className="admin-empty">Loading registration activity…</div> : registered === 0 || dailyRegistrations.every(day => day.count === 0) ? <div className="chart-empty">No registrations recorded this week yet.</div> : <div className="chart-bars" aria-label="Daily registrations for the last seven days">{dailyRegistrations.map(day => <div className="chart-day" key={day.label}><div className="chart-bar-track"><span className="chart-bar" style={{ height: `${Math.max(day.count ? 8 : 3, (day.count / chartMax) * 100)}%` }} title={`${day.count} registrations`} /></div><b>{day.count}</b><small>{day.label}</small></div>)}</div>}
+            {isLoading ? <div className="admin-empty">Loading registration activity…</div> : registered === 0 || dailyRegistrations.every(day => day.count === 0) ? <div className="chart-empty">No registrations recorded this week yet.</div> : <div className="chart-bars" role="img" aria-label={`Daily registrations over the last seven days: ${dailyRegistrations.map(day=>`${day.label} ${day.count}`).join(', ')}`}>{dailyRegistrations.map(day => <div className="chart-day" key={day.label}><div className="chart-bar-track"><span className="chart-bar" style={{ height: `${Math.max(day.count ? 8 : 3, (day.count / chartMax) * 100)}%` }} title={`${day.count} registrations`} /></div><b>{day.count}</b><small>{day.label}</small></div>)}</div>}
           </section>
           <section className="admin-panel dashboard-mix-panel">
             <div className="panel-heading"><div><h2>Vendor mix</h2><p>Food and product vendors</p></div></div>
             <div className="category-chart">
               <div className="category-chart-total"><strong>{isLoading ? '—' : vendors.length}</strong><span>total vendors</span></div>
-              <div className="category-track" aria-label={`${food} food vendors and ${product} product vendors`}><span className="food-segment" style={{ width: `${foodPercent}%` }} /><span className="product-segment" style={{ width: `${productPercent}%` }} /></div>
+              <div className="category-track" aria-label={`${food} food vendors and ${product} product vendors`}><span className="food-segment" style={{ width: `${foodPercent}%` }} title={`${food} food vendors`} /><span className="product-segment" style={{ width: `${productPercent}%` }} title={`${product} product vendors`} /></div>
               <div className="category-legend"><div><span><i className="legend-dot" /> Food vendors</span><b>{food}</b></div><div><span><i className="legend-dot orange" /> Product vendors</span><b>{product}</b></div></div>
             </div>
           </section>
