@@ -6,10 +6,10 @@ import { useParams, useRouter } from 'next/navigation'
 import { FormEvent, useState } from 'react'
 import { collection, doc, getDoc, getDocs, query, where } from 'firebase/firestore'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
-import { ArrowLeft, Clock3, ExternalLink, FileText, Trash2, Copy } from 'lucide-react'
+import { ArrowLeft, Clock3, ExternalLink, FileText, Trash2, Copy, Pencil, Eye, X } from 'lucide-react'
 import { AdminShell } from '@/components/admin-shell'
 import { db } from '@/lib/firebase'
-import { deleteVendorCompletely, regenerateVendorInvitation, revokeVendorInvitation, setVendorPaymentVerification } from '@/lib/portal-data'
+import { deleteVendorCompletely, regenerateVendorInvitation, revokeVendorInvitation, setVendorPaymentVerification, updateVendorRecord } from '@/lib/portal-data'
 import './profile.css'
 
 type Vendor = Record<string, unknown> & {
@@ -64,12 +64,38 @@ export default function VendorProfilePage() {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState('')
   const [deleting, setDeleting] = useState(false)
+  const [editOpen, setEditOpen] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [editFields, setEditFields] = useState({ businessName: '', contactName: '', contactEmail: '', phone: '', website: '', vendorType: 'food', registrationJson: '{}' })
   const vendor = data?.vendor
   const registration = vendor?.registrationData || {}
   const payment = vendor?.paymentData || {}
   const contract = data?.contract
   const type = vendor?.vendorType === 'food' ? 'Food vendor' : vendor?.vendorType === 'product' ? 'Product vendor' : 'Vendor'
 
+
+  function openEdit() {
+    if (!vendor) return
+    setEditFields({ businessName: vendor.businessName || '', contactName: vendor.contactName || '', contactEmail: vendor.contactEmail || '', phone: String(vendor.phone || ''), website: String(vendor.website || ''), vendorType: vendor.vendorType || 'food', registrationJson: JSON.stringify(vendor.registrationData || {}, null, 2) })
+    setEditOpen(true)
+  }
+
+  async function saveVendorEdits(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (!vendor) return
+    setBusy(true); setActionError(''); setActionMessage('')
+    try {
+      let registrationData: Record<string, unknown> | undefined
+      if (vendor.status === 'registered') {
+        const parsed: unknown = JSON.parse(editFields.registrationJson)
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) throw new Error('Registration responses must be a valid JSON object.')
+        registrationData = parsed as Record<string, unknown>
+      }
+      await updateVendorRecord(id, { businessName: editFields.businessName.trim(), contactName: editFields.contactName.trim(), contactEmail: editFields.contactEmail.trim(), phone: editFields.phone.trim(), website: editFields.website.trim(), vendorType: editFields.vendorType, ...(registrationData ? { registrationData } : {}) })
+      setEditOpen(false); setActionMessage('Vendor information was updated.'); await mutate()
+    } catch (cause) { setActionError(cause instanceof Error ? cause.message : 'Unable to update vendor information.') }
+    finally { setBusy(false) }
+  }
 
   async function deleteVendor() {
     if (!vendor || deleteConfirm.trim() !== String(vendor.businessName || '')) return
@@ -216,17 +242,17 @@ export default function VendorProfilePage() {
     }
   }
 
-  return <AdminShell title={isLoading ? 'Vendor profile' : textLabel(vendor?.businessName)} subtitle={`${type} · ${vendor?.status || 'Status unavailable'}`} action={<div className="profile-header-actions"><Link className="button-secondary" href="/admin/vendors"><ArrowLeft size={14} /> Vendor directory</Link>{vendor && <button type="button" className="button-danger" onClick={()=>{setDeleteConfirm("");setDeleteOpen(true)}}><Trash2 size={15}/> Delete vendor</button>}</div>}>
+  return <AdminShell title={isLoading ? 'Vendor profile' : textLabel(vendor?.businessName)} subtitle={`${type} · ${vendor?.status || 'Status unavailable'}`} action={<div className="profile-header-actions"><Link className="button-secondary" href="/admin/vendors"><ArrowLeft size={14} /> Vendor directory</Link>{vendor && <button type="button" className="button-secondary" onClick={openEdit}><Pencil size={14}/> Edit vendor</button>}{vendor && <button type="button" className="button-danger" onClick={()=>{setDeleteConfirm("");setDeleteOpen(true)}}><Trash2 size={15}/> Delete vendor</button>}</div>}>
     {(error || actionError) && <div className="admin-alert" role="alert">{actionError || error?.message || 'Unable to load vendor profile.'}</div>}
     {actionMessage && <div className="profile-message" role="status">{actionMessage}</div>}
     {newLink && <div className="profile-message profile-link-message"><span>{newLink}</span><button type="button" className="button-secondary" onClick={() => navigator.clipboard.writeText(newLink)}>Copy link</button></div>}
     {isLoading ? <div className="admin-panel admin-empty">Loading vendor details…</div> : vendor && <>
       <div className="profile-grid">
         <section className="admin-panel profile-panel"><div className="panel-heading"><div><h2>Business and contact</h2><p>Information provided to the committee</p></div></div><dl className="profile-details">
-          <DetailRow label="Business name" value={textLabel(vendor.businessName)} /><DetailRow label="Contact person" value={textLabel(vendor.contactName)} /><DetailRow label="Email" value={textLabel(vendor.contactEmail)} /><DetailRow label="Phone" value={textLabel(vendor.phone)} /><DetailRow label="Category" value={type} /><DetailRow label="Status" value={textLabel(vendor.status)} /><DetailRow label="Created" value={dateLabel(vendor.createdAt)} /><DetailRow label="Registered" value={dateLabel(vendor.registeredAt)} /><DetailRow label="Registration email" value={textLabel(vendor.registrationEmailStatus)} /><DetailRow label="Registration email sent" value={dateLabel(vendor.registrationEmailSentAt)} />
+          <DetailRow label="Business name" value={textLabel(vendor.businessName)} /><DetailRow label="Contact person" value={textLabel(vendor.contactName)} /><DetailRow label="Email" value={textLabel(vendor.contactEmail)} /><DetailRow label="Phone" value={textLabel(vendor.phone)} /><DetailRow label="Category" value={type} /><DetailRow label="Status" value={textLabel(vendor.status)} /><DetailRow label="Invited" value={dateLabel(vendor.createdAt)} /><DetailRow label="Registered" value={dateLabel(vendor.registeredAt)} />
         </dl></section>
         <section className="admin-panel profile-panel"><div className="panel-heading"><div><h2>Invitation</h2><p>Private registration access</p></div></div>
-          {data?.invitation ? <><dl className="profile-details"><DetailRow label="Status" value={textLabel(data.invitation.status)} /><DetailRow label="Created" value={dateLabel(data.invitation.createdAt)} /><DetailRow label="Expires" value={dateLabel(data.invitation.expiresAt)} /><DetailRow label="Used" value={dateLabel(data.invitation.usedAt)} /></dl><div className="invitation-open-summary"><div><small>Link opens</small><strong>{data.invitationOpens.length}</strong></div><div><small>Last opened</small><strong>{data.invitationOpens.length ? dateLabel(data.invitationOpens[0].openedAt) : 'Not opened'}</strong></div></div>{data.invitationUrl && data.invitation.status === 'active' && <div className="profile-invitation-url"><code>{data.invitationUrl}</code><button type="button" className="button-secondary" onClick={async()=>{try{await navigator.clipboard.writeText(data.invitationUrl);setActionMessage('Current registration link copied.')}catch{setActionError('Clipboard access was denied.')}}}><Copy size={14}/> Copy link</button></div>}</> : <div className="profile-pending">No invitation record found.</div>}
+          {data?.invitation ? <><dl className="profile-details"><DetailRow label="Expires" value={dateLabel(data.invitation.expiresAt)} /><DetailRow label="Status" value={textLabel(data.invitation.status)} /></dl><div className="invitation-open-summary"><div><small>Link opens</small><strong>{data.invitationOpens.length}</strong></div><div><small>Last opened</small><strong>{data.invitationOpens.length ? dateLabel(data.invitationOpens[0].openedAt) : 'Not opened'}</strong></div></div>{data.invitationUrl && data.invitation.status === 'active' && <div className="profile-invitation-url"><code>{data.invitationUrl}</code><button type="button" className="button-secondary" onClick={async()=>{try{await navigator.clipboard.writeText(data.invitationUrl);setActionMessage('Current registration link copied.')}catch{setActionError('Clipboard access was denied.')}}}><Copy size={14}/> Copy link</button></div>}</> : <div className="profile-pending">No invitation record found.</div>}
           {vendor.status !== 'registered' && <div className="profile-actions"><button className="button-secondary" type="button" disabled={busy} onClick={regenerateInvitation}>Generate replacement link</button>{data?.invitation?.status === 'active' && <button className="text-button danger-action" type="button" disabled={busy} onClick={revokeInvitation}>Revoke invitation</button>}</div>}
           <p className="directory-note">Link opens are recorded when the registration page loads. This measures page visits, not unique people or completed reads.</p>
         </section>
@@ -246,10 +272,8 @@ export default function VendorProfilePage() {
 
       <section className="admin-panel profile-panel"><div className="panel-heading"><div><h2>Contract and signature</h2><p>Signed snapshot, consent, and audit details</p></div>{contract && <button className="button-secondary" type="button" disabled={busy} onClick={downloadSignedAgreement}><FileText size={14} /> Download signed PDF</button>}</div>
         {contract ? <>
-          <dl className="profile-details"><DetailRow label="Contract title" value={textLabel(contract.contractTitle)} /><DetailRow label="Version" value={textLabel(contract.contractVersion)} /><DetailRow label="Printed name" value={textLabel(contract.printedName)} /><DetailRow label="Signature date" value={dateLabel(contract.signatureTimestamp)} /><DetailRow label="Invited email" value={textLabel((contract.invitedEmail || contract.verifiedEmail))} /><DetailRow label="Final acknowledgment" value={dateLabel(contract.finalAcknowledgmentAt)} /></dl>
-          <div className="contract-scroll profile-contract"><pre>{String(contract.contractTextSnapshot || '')}</pre></div>
-          {Array.isArray(contract.provisions) && <div className="provision-list">{(contract.provisions as { id?: string; text?: string; initials?: string }[]).map((provision, index) => <div className="provision-item" key={provision.id || index}><p>{provision.text}</p><small>Initials: {provision.initials || '—'}</small></div>)}</div>}
-          {typeof contract.signatureDataUrl === 'string' && contract.signatureDataUrl.startsWith('data:image/png;base64,') && <div className="profile-signature"><img src={contract.signatureDataUrl} alt="Vendor's electronic signature" /></div>}
+          <dl className="profile-details"><DetailRow label="Contract title" value={textLabel(contract.contractTitle)} /><DetailRow label="Version" value={textLabel(contract.contractVersion)} /><DetailRow label="Printed name" value={textLabel(contract.printedName)} /><DetailRow label="Signature date" value={dateLabel(contract.signatureTimestamp)} /></dl>
+          <div className="contract-preview-callout"><p>View the complete signed agreement, including the vendor's initials and electronic signature, in a formatted preview.</p><button className="button-secondary" type="button" onClick={() => setPreviewOpen(true)}><Eye size={14}/> Preview contract</button></div>
         </> : <div className="profile-pending"><FileText size={15} /> No completed contract on file.</div>}
       </section>
 
@@ -263,6 +287,8 @@ export default function VendorProfilePage() {
         {data?.activity.length || data?.invitationOpens.length ? <>{data.activity.map((event, index) => <div className="activity-row" key={`event-${String(event.type)}-${index}`}><span className="activity-row-copy"><b>{String(event.type || 'Vendor activity').replaceAll('_', ' ')}</b><small>{dateLabel(event.createdAt)}{typeof event.actorId === 'string' ? ` · ${event.actorId}` : ''}</small></span></div>)}{data.invitationOpens.map((event,index)=><div className="activity-row" key={`open-${index}`}><span className="activity-row-copy"><b>Invitation link opened</b><small>{dateLabel(event.openedAt)}</small></span></div>)}</> : <div className="profile-pending">No activity has been recorded yet.</div>}
       </section>
     </>}
+    {previewOpen && contract && <div className="modal-backdrop contract-preview-backdrop" role="presentation"><section className="contract-preview-modal" role="dialog" aria-modal="true" aria-labelledby="contract-preview-title"><header><div><h2 id="contract-preview-title">{String(contract.contractTitle || 'Signed vendor agreement')}</h2><p>{String(vendor?.businessName || '')} · Version {String(contract.contractVersion || '—')}</p></div><button className="icon-button" type="button" aria-label="Close preview" onClick={() => setPreviewOpen(false)}><X size={18}/></button></header><div className="contract-preview-body"><pre>{String(contract.contractTextSnapshot || '')}</pre>{Array.isArray(contract.provisions) && <section className="preview-provisions"><h3>Initialled provisions</h3>{(contract.provisions as {id?:string;text?:string;initials?:string}[]).map((item,index)=><div className="preview-provision" key={item.id || index}><p>{item.text}</p><span>{item.initials || '—'}</span></div>)}</section>}<section className="preview-signature"><h3>Electronic signature</h3>{typeof contract.signatureDataUrl === 'string' && <img src={contract.signatureDataUrl} alt="Vendor electronic signature"/>}<strong>{String(contract.printedName || '—')}</strong><small>Signed {dateLabel(contract.signatureTimestamp)}</small></section></div></section></div>}
+    {editOpen && vendor && <div className="modal-backdrop" role="presentation"><section className="vendor-edit-modal" role="dialog" aria-modal="true" aria-labelledby="edit-vendor-title"><header><div><h2 id="edit-vendor-title">Edit vendor</h2><p>Changes are saved to the vendor record. Original timestamps remain unchanged.</p></div><button className="icon-button" type="button" aria-label="Close editor" onClick={() => setEditOpen(false)}><X size={18}/></button></header><form onSubmit={saveVendorEdits}><div className="vendor-edit-grid">{[['Business name','businessName'],['Contact person','contactName'],['Contact email','contactEmail'],['Phone','phone'],['Website','website']].map(([label,key])=><label key={key}>{label}<input value={editFields[key as keyof typeof editFields] as string} onChange={event=>setEditFields(current=>({...current,[key]:event.target.value}))}/></label>)}<label>Vendor type<select value={editFields.vendorType} onChange={event=>setEditFields(current=>({...current,vendorType:event.target.value}))}><option value="food">Food vendor</option><option value="product">Product vendor</option></select></label></div>{vendor.status === 'registered' && <label className="registration-json-editor">Registration responses (JSON)<textarea spellCheck={false} rows={16} value={editFields.registrationJson} onChange={event=>setEditFields(current=>({...current,registrationJson:event.target.value}))}/><small>Use valid JSON. This lets the committee correct any submitted response, including menu and product details.</small></label>}<footer><button type="button" className="button-secondary" onClick={()=>setEditOpen(false)}>Cancel</button><button type="submit" className="button-primary" disabled={busy}>{busy?'Saving…':'Save changes'}</button></footer></form></section></div>}
     {deleteOpen && vendor && <div className="modal-backdrop" role="presentation"><section className="delete-confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="delete-vendor-title" aria-describedby="delete-vendor-description"><h2 id="delete-vendor-title">Delete {String(vendor.businessName || 'this vendor')}?</h2><p id="delete-vendor-description">This permanently deletes the vendor record, every invitation for this vendor, the saved registration link, contract and signature, submitted application, payment information, invitation-open history, and associated activity records from Firestore. This cannot be undone.</p><div className="form-field"><label htmlFor="delete-vendor-confirm">Type <b>{String(vendor.businessName || '')}</b> to confirm</label><input id="delete-vendor-confirm" autoComplete="off" value={deleteConfirm} onChange={event=>setDeleteConfirm(event.target.value)}/></div>{actionError&&<div className="form-alert" role="alert">{actionError}</div>}<div className="modal-footer"><button type="button" className="button-secondary" disabled={deleting} onClick={()=>setDeleteOpen(false)}>Cancel</button><button type="button" className="button-danger" disabled={deleting||deleteConfirm.trim()!==String(vendor.businessName||'')} onClick={deleteVendor}>{deleting?'Deleting…':'Permanently delete vendor'}</button></div></section></div>}
   </AdminShell>
 }

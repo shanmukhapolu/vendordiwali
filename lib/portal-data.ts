@@ -276,3 +276,29 @@ export async function setVendorPaymentVerification(vendorId: string, verified: b
   logEvent(batch, { type: verified ? 'payment_verified' : 'payment_verification_reversed', vendorId, note: note.trim() })
   await batch.commit()
 }
+
+
+export async function updateVendorRecord(vendorId: string, updates: { businessName: string; contactName: string; contactEmail: string; phone: string; website: string; vendorType: string; registrationData?: Record<string, unknown> }) {
+  requireAdminSession()
+  if (!updates.businessName.trim()) throw new Error('Business name is required.')
+  if (!['food', 'product'].includes(updates.vendorType)) throw new Error('Choose a valid vendor type.')
+  const vendorRef = doc(db, 'vendors', vendorId)
+  const snapshot = await getDoc(vendorRef)
+  if (!snapshot.exists()) throw new Error('Vendor record was not found.')
+  const current = snapshot.data()
+  if (current.status === 'registered' && !updates.registrationData) throw new Error('Registration responses are required when editing a registered vendor.')
+  const batch = writeBatch(db)
+  batch.update(vendorRef, {
+    businessName: updates.businessName.trim(), contactName: updates.contactName.trim(),
+    contactEmail: updates.contactEmail.trim().toLowerCase(), phone: updates.phone.trim(),
+    website: updates.website.trim(), vendorType: updates.vendorType,
+    ...(updates.registrationData ? { registrationData: updates.registrationData } : {}),
+    updatedAt: serverTimestamp(),
+  })
+  if (current.invitationId) batch.update(doc(db, 'invitations', String(current.invitationId)), {
+    businessName: updates.businessName.trim(), contactName: updates.contactName.trim(),
+    recipientEmail: updates.contactEmail.trim().toLowerCase(), phone: updates.phone.trim(), vendorType: updates.vendorType,
+  })
+  logEvent(batch, { type: 'vendor_details_updated', vendorId })
+  await batch.commit()
+}

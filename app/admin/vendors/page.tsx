@@ -4,10 +4,10 @@ import Link from 'next/link'
 import { FormEvent, useEffect, useMemo, useState } from 'react'
 import useSWR from 'swr'
 import { collection, getDocs } from 'firebase/firestore'
-import { Check, Copy, Plus, Search, Store, X } from 'lucide-react'
+import { Check, Copy, Plus, Search, Store, X, Trash2 } from 'lucide-react'
 import { AdminShell } from '@/components/admin-shell'
 import { db } from '@/lib/firebase'
-import { createVendorInvitation, regenerateVendorInvitation, revokeVendorInvitation } from '@/lib/portal-data'
+import { createVendorInvitation, regenerateVendorInvitation, revokeVendorInvitation, deleteVendorCompletely } from '@/lib/portal-data'
 import './vendors.css'
 
 type Vendor = { id: string; businessName?: string; contactName?: string; contactEmail?: string; vendorType?: string; status?: string; invitationId?: string; registrationUrl?: string; createdAt?: { toDate?: () => Date }; registeredAt?: { toDate?: () => Date } }
@@ -103,6 +103,23 @@ export default function VendorsPage() {
     }
   }
 
+  async function removeVendor(vendor: Vendor) {
+    const name = String(vendor.businessName || 'this vendor')
+    if (!window.confirm(`Permanently delete ${name} and all associated Firestore records? This cannot be undone.`)) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      await deleteVendorCompletely(vendor.id)
+      setNotice(`${name} and its associated records were deleted.`)
+      await mutate()
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to delete this vendor.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   async function revoke(invitationId: string) {
     if (!window.confirm('Revoke this vendor invitation? This cannot be undone.')) return
     setBusy(true)
@@ -149,7 +166,7 @@ export default function VendorsPage() {
     {notice && <div className="directory-notice" role="status">{notice}</div>}
     <section className="directory-panel"><div className="directory-panel-heading"><div className="directory-count">{isLoading ? 'Loading vendors…' : `${filtered.length} ${filtered.length === 1 ? 'vendor' : 'vendors'}`}</div><button type="button" className="button-secondary" disabled={filtered.length === 0} onClick={exportCsv}>Export filtered CSV</button></div>
       <div className="table-scroll"><table className="vendor-table"><thead><tr>{([['businessName', 'BUSINESS'], ['contactName', 'CONTACT'], ['contactEmail', 'EMAIL'], ['vendorType', 'CATEGORY'], ['status', 'STATUS'], ['createdAt', 'INVITED']] as [SortKey, string][]).map(([key, label]) => <th key={key}><button type="button" onClick={() => changeSort(key)} aria-label={`Sort by ${label.toLowerCase()}`}>{label}{sortKey === key ? ascending ? ' ↑' : ' ↓' : ''}</button></th>)}<th>REGISTERED</th><th>INVITATION LINK</th><th>ACTIONS</th></tr></thead><tbody>
-        {visible.map(vendor => <tr key={vendor.id}><td><Link className="vendor-name-link" href={`/admin/vendors/${vendor.id}`}>{vendor.businessName || 'Unnamed business'}</Link></td><td>{vendor.contactName || '—'}</td><td>{vendor.contactEmail || '—'}</td><td><span className="category-label">{vendor.vendorType === 'food' ? 'Food vendor' : vendor.vendorType === 'product' ? 'Product vendor' : '—'}</span></td><td><span className={`status-label ${vendor.status === 'registered' ? 'registered' : ''}`}>{vendor.status || '—'}</span></td><td>{vendor.createdAt?.toDate?.().toLocaleDateString() || '—'}</td><td>{vendor.registeredAt?.toDate?.().toLocaleDateString() || '—'}</td><td><div className="invitation-link-cell">{vendor.status === 'invited' && vendor.registrationUrl ? <><span>Active</span><button type="button" className="invitation-copy-button" aria-label={`Copy registration link for ${vendor.businessName || 'vendor'}`} title="Copy registration link" onClick={async()=>{try{await navigator.clipboard.writeText(vendor.registrationUrl!);setCopiedVendorId(vendor.id);setNotice('Registration link copied.')}catch{setNotice('Clipboard access was denied. Open the vendor profile to copy the link.')}}}>{copiedVendorId === vendor.id ? <Check size={15}/> : <Copy size={15}/>}</button></> : vendor.status === 'invited' ? <span>Link unavailable</span> : '—'}</div></td><td><div className="row-actions">{vendor.status !== 'registered' && <button type="button" disabled={busy} onClick={() => regenerate(vendor.id)}>New link</button>}{vendor.status === 'invited' && vendor.invitationId && <button type="button" className="danger-action" disabled={busy} onClick={() => revoke(vendor.invitationId!)}>Revoke</button>}</div></td></tr>)}
+        {visible.map(vendor => <tr key={vendor.id}><td><Link className="vendor-name-link" href={`/admin/vendors/${vendor.id}`}>{vendor.businessName || 'Unnamed business'}</Link></td><td>{vendor.contactName || '—'}</td><td>{vendor.contactEmail || '—'}</td><td><span className="category-label">{vendor.vendorType === 'food' ? 'Food vendor' : vendor.vendorType === 'product' ? 'Product vendor' : '—'}</span></td><td><span className={`status-label ${vendor.status === 'registered' ? 'registered' : ''}`}>{vendor.status || '—'}</span></td><td>{vendor.createdAt?.toDate?.().toLocaleDateString() || '—'}</td><td>{vendor.registeredAt?.toDate?.().toLocaleDateString() || '—'}</td><td><div className="invitation-link-cell">{vendor.status === 'invited' && vendor.registrationUrl ? <><span>Active</span><button type="button" className="invitation-copy-button" aria-label={`Copy registration link for ${vendor.businessName || 'vendor'}`} title="Copy registration link" onClick={async()=>{try{await navigator.clipboard.writeText(vendor.registrationUrl!);setCopiedVendorId(vendor.id);setNotice('Registration link copied.')}catch{setNotice('Clipboard access was denied. Open the vendor profile to copy the link.')}}}>{copiedVendorId === vendor.id ? <Check size={15}/> : <Copy size={15}/>}</button></> : vendor.status === 'invited' ? <span>Link unavailable</span> : '—'}</div></td><td><div className="row-actions">{vendor.status !== 'registered' && <button type="button" disabled={busy} onClick={() => regenerate(vendor.id)}>New link</button>}{vendor.status === 'invited' && vendor.invitationId && <button type="button" className="danger-action" disabled={busy} onClick={() => revoke(vendor.invitationId!)}>Revoke</button>}<button type="button" className="vendor-delete-icon" aria-label={`Delete ${vendor.businessName || 'vendor'}`} title="Delete vendor and all associated data" disabled={busy} onClick={() => removeVendor(vendor)}><Trash2 size={15}/></button></div></td></tr>)}
         </tbody></table></div>
       {!isLoading && filtered.length === 0 && <div className="admin-empty"><div className="empty-mark"><Store size={19} /></div><h3>{queryText || statusFilter !== 'all' || typeFilter !== 'all' ? 'No matches' : 'No vendor records'}</h3><p>{queryText || statusFilter !== 'all' || typeFilter !== 'all' ? 'Try a different search or filter.' : 'Create a vendor invitation to get started.'}</p></div>}
       {!isLoading && filtered.length > 0 && <div className="directory-pagination"><span>Page {visiblePage} of {pageCount}</span><div><button type="button" className="button-secondary" disabled={page <= 1} onClick={() => setPage(value => Math.max(1, value - 1))}>Previous</button><button type="button" className="button-secondary" disabled={page >= pageCount} onClick={() => setPage(value => Math.min(pageCount, value + 1))}>Next</button></div></div>}
